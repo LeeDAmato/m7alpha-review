@@ -73,7 +73,43 @@
       return baseRun(kind, pieces, opt);
     };
   } catch (e) { console.warn("R4-tv team-only", e); }
-  const pool = () => { try { return W.items.slice(); } catch (e) { return []; } };
+  // [27 Nov 2026] Lee: "an archive for content cards, hidden unless I toggle archive open, only visible to m7alpha view".
+  // items.archived_at (setup_30_archive.sql); the page's own load does not read it, so the archived ids are read here.
+  // An archived piece leaves every count and row of our view; the "Archive" stage chip shows them. The client's page is
+  // not affected.
+  const ARCH = { ids: null, cid: null, busy: false };
+  const isArch = (i) => !!(i && ARCH.ids && ARCH.ids.has(i.id));
+  async function loadArch(force) {
+    let cid = null; try { cid = W.cid; } catch (e) {}
+    if (!cid || ARCH.busy || (!force && ARCH.cid === cid && ARCH.ids)) return;
+    ARCH.busy = true;
+    try {
+      const r = await TEAM.sb.from("items").select("id").eq("client_id", cid).not("archived_at", "is", null);
+      ARCH.ids = new Set(((r && r.data) || []).map((x) => x.id)); ARCH.cid = cid;
+    } catch (e) { ARCH.ids = ARCH.ids || new Set(); }
+    ARCH.busy = false;
+    if (TV.page === "content" || TV.page === "home") redraw();
+  }
+  async function archiveSet(list, on) {
+    if (!canAct() || !list.length) return false;
+    const ids = list.map((i) => i.id);
+    let ok = false;
+    try {
+      const r = await TEAM.sb.from("items").update({ archived_at: on ? new Date().toISOString() : null }).in("id", ids);
+      ok = !(r && r.error);
+    } catch (e) {}
+    if (!ok) { try { showToast("That didn't save. Please try again."); hideToastLater(5000); } catch (e) {} return false; }
+    ARCH.ids = ARCH.ids || new Set();
+    ids.forEach((id) => (on ? ARCH.ids.add(id) : ARCH.ids.delete(id)));
+    const n = ids.length, what = n === 1 ? `“${list[0].title}”` : `${n} pieces`;
+    try {
+      showToast(on ? `Archived ${what}. Open Archive to see ${n === 1 ? "it" : "them"} again.` : `Brought back ${what} from the archive.`, "Undo", () => { hideToast(); archiveSet(list, !on); });
+      hideToastLater(9000);
+    } catch (e) {}
+    redraw();
+    return true;
+  }
+  const pool = () => { try { if (ARCH.cid !== W.cid) loadArch(); return W.items.filter((i) => !isArch(i)); } catch (e) { return []; } };
   const byId = (id) => { try { return W.items.find((x) => x.id === id) || (W.dropped || []).find((x) => x.id === id) || null; } catch (e) { return null; } };
   const typeOfW = (i) => { if (chk(i)) return "Our checks"; try { return tileKind(i.kind, i.group_name, i.media || [], i.title) || workType(i) || "Post"; } catch (e) { return "Post"; } };
   const isArt = (i) => typeOfW(i) === "Article";
@@ -346,6 +382,7 @@
     if (cs.stage === "link") list = list.filter((i) => (cs.link || []).includes(i.id));
     else if (cs.stage === "ids") list = list.filter((i) => (cs.ids || []).includes(i.id));
     else if (cs.stage === "dropped") list = (W.dropped || []).slice();
+    else if (cs.stage === "archive") list = (W.items || []).filter(isArch);
     else if (cs.stage !== "all") list = list.filter((i) => six(i) === cs.stage);
     return list;
   }
@@ -367,7 +404,8 @@
     root.append(E("div", { class: "r4p-filters", role: "group", "aria-label": "Stage" },
       ...(cs.stage === "link" ? [chip("link", "From your link", (cs.link || []).length)] : []),
       ...(cs.stage === "ids" ? [chip("ids", cs.idsLabel || "Chosen pieces", (cs.ids || []).length)] : []),
-      chip("all", "All stages", pool().length), ...ORDER.map((k) => chip(k, LABEL[k], c[k])), dropped ? chip("dropped", "Dropped", dropped) : null));      // Lee, 26 Nov: "All stages" first
+      chip("all", "All stages", pool().length), ...ORDER.map((k) => chip(k, LABEL[k], c[k])), dropped ? chip("dropped", "Dropped", dropped) : null,
+      (() => { const na = (W.items || []).filter(isArch).length; return na || cs.stage === "archive" ? chip("archive", "Archive", na) : null; })()));      // Lee, 26 Nov: "All stages" first
     if (types.length > 1) root.append(E("div", { class: "r4p-filters r4tv-types", role: "group", "aria-label": "Type" },
       E("button", { type: "button", class: "r4p-fchip", "aria-pressed": String(!cs.type), onclick: () => { cs.type = null; redo(); } }, "All types"),
       ...types.map((t) => E("button", { type: "button", class: "r4p-fchip", "aria-pressed": String(cs.type === t), onclick: () => { cs.type = cs.type === t ? null : t; redo(); } }, t === "Our checks" ? `Our checks · ${base.filter(chk).length}` : t))));
@@ -497,7 +535,13 @@
     const why = [...grp.values()].map((g) => `${g.ks.map((k) => "“" + SAY[k] + "”").join(" and ")} ${g.ks.length > 1 ? g.why.replace(/^is /, "are ") : g.why}: ${g.c} of ${n} ticked ${g.c === 1 ? "fits" : "fit"}.`);
     const acts = kinds.map(([k, c], j) => E("button", { type: "button", class: "r4p-btn" + (k === "drop" ? " r4tv-danger" : j === 0 && c === n ? " r4p-dark" : ""), "data-act": "bulk-" + k, disabled: c < n,
       title: c < n ? `${SAY[k]} ${ONLYFOR[k]}` : `${SAY[k]}: ${plural(n, "piece", "pieces")}`, onclick: () => { if (k === "move" || k === "drop") { SEL.phase = "ask"; SEL.kind = k; redraw(); } else selRun(k); } }, SAY[k]));
-    if (n && !kinds.length) why.push("None of the actions fits these pieces at their stage.");
+    // Archive and Bring back (27 Nov 2026): one save for all the ticked pieces
+    const toArch = list.filter((i) => !isArch(i)), fromArch = list.filter(isArch);
+    if (toArch.length) acts.push(E("button", { type: "button", class: "r4p-btn", "data-act": "bulk-archive", disabled: !canAct(),
+      onclick: async () => { if (await archiveSet(toArch, true)) { toArch.forEach((i) => SEL.ids.delete(i.id)); redraw(); } } }, `Archive${toArch.length < n ? " · " + toArch.length : ""}`));
+    if (fromArch.length) acts.push(E("button", { type: "button", class: "r4p-btn", "data-act": "bulk-unarchive", disabled: !canAct(),
+      onclick: async () => { if (await archiveSet(fromArch, false)) { fromArch.forEach((i) => SEL.ids.delete(i.id)); redraw(); } } }, `Bring back from archive${fromArch.length < n ? " · " + fromArch.length : ""}`));
+    if (n && !kinds.length && !toArch.length && !fromArch.length) why.push("None of the actions fits these pieces at their stage.");
     bar.append(count, E("div", { class: "r4tv-bara" }, ...acts));
     if (why.length) bar.append(E("p", { class: "r4tv-barw", text: why.map(nw).join(" ") }));
     return bar;
@@ -564,6 +608,7 @@
 
   // ---------- the opened piece: Release 4's card with the team's tools ----------
   const SVG = {
+    archive: '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="14" height="4" rx="1"/><path d="M4.5 8v7a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1V8M8.5 11h3"/></svg>',
     close: '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 5l10 10M15 5 5 15"/></svg>',
     left: '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4.5 6.5 10l5.5 5.5"/></svg>',
     right: '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 4.5l5.5 5.5L8 15.5"/></svg>',
@@ -809,6 +854,8 @@
       // Lee, 26 Nov 2026: Draw and Fix caption are gone from our view; Pin and Edit caption work here, in this card
       tool("pin", SVG.pin, (window.R4PIN && R4PIN.on()) ? "Done pinning" : "Pin", "Pin a comment on the artwork (C)", () => { if (window.R4PIN) R4PIN.toggle(); }, { pressed: !!(window.R4PIN && R4PIN.on()), dis: !canAct() || !!i.dropped_at || !((i.media || []).some((x) => x.type === "image")) }),
       tool("caption", SVG.caption, c.capEdit != null ? "Editing" : "Edit caption", "Edit the caption here", () => { if (c.cap == null) return; c.capEdit = c.capEdit != null ? null : String(c.cap || ""); drawCard(); setTimeout(() => document.querySelector("#r4tvc .r4tv-capta")?.focus(), 30); }, { pressed: c.capEdit != null, dis: !canAct() || !!i.dropped_at || c.cap == null }),
+      tool("archive", SVG.archive, isArch(i) ? "Bring back" : "Archive", isArch(i) ? "Bring it back from the archive" : "Put it in the archive (only our team sees the archive)",
+        () => archiveSet([i], !isArch(i)), { dis: !canAct() }),
       tool("info", SVG.info, "More info", "More info: the title, version and batch", () => { c.info = !c.info; drawCard(); }, { pressed: !!c.info }),
       tool("link", SVG.link, "Copy link", "Copy the client's link to this piece", (e) => copyLink(i, e.currentTarget)),
       i.figma_url ? tool("figma", SVG.figma, "Open in Figma", "Open in Figma", null, { href: i.figma_url }) : tool("figma", SVG.figma, "Figma", "No Figma link saved for this piece yet", () => say("No Figma link saved for this piece yet."), { dis: false }),
