@@ -64,7 +64,9 @@
       if ((kind === "move" || kind === "skip") && Array.isArray(pieces)) {
         for (const p of pieces) {
           if (p && p.audience === "team" && !chk(p)) {
-            let r = null; try { r = await rpc("set_item_audience", { p_item: p.id, p_audience: "client" }); } catch (e) {}
+            // [30 Nov 2026] sent with the editor's sign-in (TEAM.sb). The page's plain rpc() only carries the sign-in inside
+            // the session board, so here the database answered "not_allowed" and every team-only piece failed to move.
+            let r = null; try { const q = await TEAM.sb.rpc("set_item_audience", { p_item: p.id, p_audience: "client" }); r = q && !q.error ? q.data : null; if (!(r && r.ok)) console.warn("set_item_audience", q && q.error, r); } catch (e) { console.warn("set_item_audience", e); }
             if (!(r && r.ok)) { try { showToast(`“${p.title}” didn't save. Please try again.`); hideToastLater(5000); } catch (e) {} return; }
             p.audience = "client"; p.__wasTeam = true;      // workRun reads the piece again; this keeps an approved one movable
           }
@@ -965,7 +967,9 @@
     // when nothing was saved (it saves nothing for a piece that moved on meanwhile)
     const told = (document.getElementById("toast")?.textContent || "").trim();
     const did = { move: "Moved to client review", skip: "Approved, skipped the client", ok: "Approved", pull: "Pulled back from client review", comment: "Comment saved" }[kind] || "Saved";
-    if (/^(That stopped|Nothing to do)/.test(told)) { drawCard(); say(nw(told), "err"); return; }
+    // [30 Nov 2026] "…didn't save. Please try again." (the team-only switch failing, above) is a failure too. It was
+    // missed here, so the card said "Moved to client review" and went on to the next piece while nothing had been saved.
+    if (/^(That stopped|Nothing to do)|didn.t save\. Please try again/.test(told)) { drawCard(); say(nw(told), "err"); return; }
     // on to the next piece in the row, as the client's card does
     const k = c.run.indexOf(i.id), next = c.run.slice(k + 1).concat(c.run.slice(0, k)).find((x) => x !== i.id && byId(x) && (TV.cs.stage === "all" || TV.cs.stage === "link" || TV.cs.stage === "ids" || cs6(byId(x)) === before.stage));
     if (kind !== "comment" && next) { open(next, { run: c.run, row: c.row, flash: `${did}: ${i.title}. You're now on the next piece, ${c.run.indexOf(next) + 1} of ${c.run.length}.` }); return; }
