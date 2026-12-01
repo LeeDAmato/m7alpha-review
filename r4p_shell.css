@@ -191,4 +191,26 @@
   body.r4.r4ps:is(.kbd, .r4ps-sheeton) .r4ps-hint, html.r4c-lock body.r4.r4ps .r4ps-hint { display: none; }
 }
 @keyframes r4psHint { from { transform: translateY(8px); opacity: 0; } to { transform: none; opacity: 1; } }
+/* ---------- [2 Dec 2026] more than one brand: the "Switch brand" line on top, and the first note pointing at it ---------- */
+@media (max-width: 900px) {
+  body.r4.r4ps .r4ps-hd.r4ps-hd-brand { height: calc(54px + env(safe-area-inset-top, 0px)); gap: 10px; }
+  /* the line already sits under the phone's status bar, so the page's own first row does not add that gap again */
+  body.r4.r4ps.r4ps-hasbrand > main#app:not(#r4ps-x) { padding-top: 10px !important; }
+  .r4ps-ini.r4ps-ini-bl { width: 30px; height: 30px; font-size: 11px; letter-spacing: 0; }
+  .r4ps-blname { flex: 1; min-width: 0; font-size: 15px; font-weight: 700; line-height: 1.2; color: var(--r4-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .r4ps-blsw { all: unset; box-sizing: border-box; flex: none; display: inline-flex; align-items: center; gap: 7px; min-height: 40px; padding: 0 13px; border-radius: 12px;
+    background: var(--r4-card); border: 1px solid var(--r4-line); color: var(--r4-ink); font-size: 14px; font-weight: 600; line-height: 1.2; white-space: nowrap; cursor: pointer;
+    -webkit-tap-highlight-color: transparent; }
+  .r4ps-blsw:active, .r4ps-blsw[aria-expanded="true"] { background: var(--r4-sel); }
+  .r4ps-blsw:focus-visible { outline: 2px solid var(--r4-ink); outline-offset: 2px; }
+  .r4ps-blswi { width: 17px; height: 17px; display: inline-flex; font-style: normal; }
+  .r4ps-blswi svg { width: 17px; height: 17px; display: block; }
+  /* the note: the same dark card as before, now under the line on top, its arrow pointing up at Switch brand */
+  body.r4.r4ps .r4ps-hint.r4ps-bnote { top: calc(54px + env(safe-area-inset-top, 0px) + 10px); bottom: auto; right: 12px; width: min(320px, calc(100vw - 24px)); padding: 15px 16px 13px; }
+  body.r4.r4ps .r4ps-hint.r4ps-bnote::after { top: -7px; bottom: auto; right: auto; left: var(--r4ps-ax, calc(100% - 70px)); }
+  .r4ps-hintt { margin: 0 0 5px; font-size: 16px; font-weight: 700; line-height: 1.3; letter-spacing: -.005em; color: inherit; }
+  .r4ps-bnote p { font-size: 14.5px; line-height: 1.45; }
+  @keyframes r4psNote { from { transform: translateY(-8px); opacity: 0; } to { transform: none; opacity: 1; } }
+  body.r4.r4ps .r4ps-hint.r4ps-bnote { animation-name: r4psNote; }
+}
 @media (max-width: 900px) and (prefers-reduced-motion: reduce) { body.r4.r4ps .r4ps-hint { animation: none; } }

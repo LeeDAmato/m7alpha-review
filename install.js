@@ -348,7 +348,8 @@
   function card() {
     if (shownNow || !canOffer()) return;
     var modal = document.getElementById("modal");
-    if ((modal && !modal.hidden) || document.getElementById("m7i-sheet")) { setTimeout(card, 1500); return; }
+    // [2 Dec 2026] also waits while the brand note shows (r4p_shell.js #r4ps-hint, or r4_tour.js's box): that note comes first
+    if ((modal && !modal.hidden) || document.getElementById("m7i-sheet") || document.querySelector("#r4ps-hint, .r4t")) { setTimeout(card, 1500); return; }
     css(); shownNow = true;
     var s = situation();
     var main = s.kind === "prompt" ? "Add to my phone" : "Show me how";

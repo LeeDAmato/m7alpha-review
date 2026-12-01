@@ -25,6 +25,9 @@
    - "Switch client": a sheet from the bottom with this person's clients (the page's own S.brands, or TEAM.clients in
      our Client view), "You're here now" and a tick on the current one; "N things waiting for you" only when the page
      already knows the number. A tap goes where Release 3's own switch goes (?c=… / ?u=…&b=…, or teamGo).
+   - [2 Dec 2026] More than one brand (S.brands): Home, Content and Calendar get a slim line on top that sticks there,
+     the brand's name and a "Switch brand" button (opens the Switch brand sheet). The first time, a note points at it:
+     "You look after more than one brand" + Got it (same stored key as the laptop's note in r4_tour.js).
    - Back: anything that opens over the page can call R4PS.back(close): Back then closes it before leaving the page.
      Pieces (window.R4C) already close on Back through the address (&open=).
    window.R4PS = {
@@ -253,14 +256,23 @@
       return el("a", { class: "r4ps-crow", href: c.href, "aria-label": lab, onclick: () => after && after(c) }, ...inner);
     });
   }
-  function switchClient() {
+  function switchClient(opts) {
     if (clients().length < 2) return null;
     let sh = null;
     const rows = brandRows(() => sh && sh.close());
     let msg = false; try { msg = r3MsgOn(); } catch (e) {}
     sh = sheet({ title: "Switch brand", sub: "The brands you can see", body: [el("div", { class: "r4ps-card r4ps-clist" }, ...rows)],
-      foot: msg ? "Missing a brand? Message M7Alpha." : "Missing a brand? Ask your M7Alpha contact." });
+      foot: msg ? "Missing a brand? Message M7Alpha." : "Missing a brand? Ask your M7Alpha contact.", onClose: opts && opts.onClose });
     return sh;
+  }
+  // [2 Dec 2026] people with more than one brand (Lee: "a fixed line 'switch brand'"): S.brands, as r4_tour.js reads it
+  const manyBrands = () => { try { if (window.R4TOUR && R4TOUR.brands) return R4TOUR.brands.many(); return !!(S.brands && S.brands.length > 1); } catch (e) { return false; } };
+  const SWAP = SV('<path d="M4 8h15M15.5 4.5 19 8l-3.5 3.5M20 16H5M8.5 12.5 5 16l3.5 3.5"/>', 1.9);
+  function brandSwBtn() {          // the "Switch brand" button on the brand line: opens the Switch brand sheet
+    const b = el("button", { type: "button", class: "r4ps-blsw", "aria-haspopup": "dialog", "aria-expanded": "false" },
+      el("i", { class: "r4ps-blswi", "aria-hidden": "true", html: SWAP }), el("span", { text: "Switch brand" }));
+    b.onclick = () => { const sh = switchClient({ onClose: () => b.setAttribute("aria-expanded", "false") }); if (sh) b.setAttribute("aria-expanded", "true"); };
+    return b;
   }
   function swBtn(cls) {
     if (clients().length < 2) return null;
@@ -277,11 +289,20 @@
     const name = clientName();
     // no header bar on Home, Content or Calendar any more (Lee, 26 Nov 2026: "remove the header bar, it is unnecessary");
     // the brand switch lives on Profile. Release 3's pages reached from Profile keep their "‹ Profile" bar.
-    const want = (!MAIN.includes(k) && k !== "more") ? "back" : "none";
-    if (hd.dataset.v === want) return;
-    hd.dataset.v = want;
-    hd.className = "r4ps-hd" + (want === "none" ? "" : " r4ps-on r4ps-hd-" + (want === "back" ? "back" : "home"));
+    // [2 Dec 2026] more than one brand: Home, Content and Calendar get a slim line on top, the brand's name and a
+    // "Switch brand" button (Lee: "on top ... there can be a fixed line 'switch brand'"). It sticks to the top.
+    const brand = MAIN.includes(k) && !ps.more && manyBrands() && clients().length > 1;
+    document.body.classList.toggle("r4ps-hasbrand", brand);
+    const want = brand ? "brand" : (!MAIN.includes(k) && k !== "more") ? "back" : "none";
+    const sig = want === "brand" ? "brand|" + name + "|" + clientLogo() : want;
+    if (hd.dataset.v === sig) return;
+    hd.dataset.v = sig;
+    hd.className = "r4ps-hd" + (want === "none" ? "" : " r4ps-on r4ps-hd-" + (want === "back" ? "back" : want === "brand" ? "brand" : "home"));
     if (want === "none") { hd.replaceChildren(); return; }
+    if (want === "brand") {
+      hd.replaceChildren(avatar(name, clientLogo(), "r4ps-ini-bl"), el("b", { class: "r4ps-blname", text: name }), brandSwBtn());
+      return;
+    }
     if (want === "back") {
       hd.replaceChildren(el("button", { type: "button", class: "r4ps-backb", onclick: () => R.go("more") }, el("i", { "aria-hidden": "true", html: I.l }), el("span", { text: "Profile" })));
       return;
@@ -424,7 +445,6 @@
     try { if (S.story >= 0) { S.r3back = null; closeStory(); } } catch (e) {}
     const was = pageKey(); if (was !== "more") ps.last = was;
     ps.more = true;
-    hintSeen();
     try { pageDesc.set.call(R, null); } catch (e) {}          // r4_shell.js lets go of its page
     holdR3();
     if (!opts.fromHistory) { try { R.setUrl({ page: "more", row: null, open: null }, opts.replace ? "replace" : "push"); } catch (e) {} }
@@ -508,6 +528,7 @@
     document.body.classList.toggle("r4ps", v);
     if (!v) {
       const hd = document.getElementById("r4ps-hd"); if (hd) { hd.className = "r4ps-hd"; hd.dataset.v = ""; hd.replaceChildren(); }
+      document.body.classList.remove("r4ps-hasbrand");
       document.getElementById("r4ps-hint")?.remove();
       if (ps.meta) { themeColour(false); ps.meta = null; }
       return;
@@ -520,20 +541,31 @@
     themeColour(true);
     if (ps.more && document.querySelector("#app > .r4ps-more") && ps.moreSig !== moreSig()) { try { drawMore(); } catch (e) {} }
   }
-  // ---------- the one-time hint: "Tap Profile to switch between them" (Lee, 26 Nov 2026) ----------
-  // Only for people who can switch brands; never again on this device once "Got it" is tapped or Profile is opened.
-  const HINT = "m7r-hint-brand-switch";
-  const hintDone = () => { try { return localStorage.getItem(HINT) === "1"; } catch (e) { return true; } };
-  function hintSeen() { try { localStorage.setItem(HINT, "1"); } catch (e) {} document.getElementById("r4ps-hint")?.remove(); }
+  // ---------- the first note for people with more than one brand (2 Dec 2026) ----------
+  // Replaces the 26 Nov hint ("Tap Profile to switch between them"). It points at the "Switch brand" line on top of Home,
+  // Content and Calendar, and shows until "Got it" is tapped: once per browser and person, the same key as the laptop's
+  // note (r4_tour.js, window.R4TOUR.brands). Nothing else covers it: the install card waits for it (install.js).
+  const brandSeen = () => { try { return R4TOUR.brands.seen(); } catch (e) { return true; } };
+  function hintSeen() { try { R4TOUR.brands.done(); } catch (e) {} document.getElementById("r4ps-hint")?.remove(); }
+  function aimHint(hb) {          // the note's little arrow points at the middle of the Switch brand button
+    try {
+      const b = document.querySelector("#r4ps-hd .r4ps-blsw"); if (!b || !hb) return;
+      const r = b.getBoundingClientRect(), h = hb.getBoundingClientRect();
+      hb.style.setProperty("--r4ps-ax", Math.max(14, Math.min(h.width - 28, r.left + r.width / 2 - h.left - 7)) + "px");
+    } catch (e) {}
+  }
   function drawHint(k) {
     let hb = document.getElementById("r4ps-hint");
-    const want = k !== "more" && !ps.more && clients().length > 1 && !hintDone();
+    const want = MAIN.includes(k) && !ps.more && document.body.classList.contains("r4ps-hasbrand") && !brandSeen();
     if (!want) { hb?.remove(); return; }
-    if (hb) return;
-    hb = el("div", { id: "r4ps-hint", class: "r4ps-hint", role: "status" },
-      el("p", { text: "You look after more than one brand. Tap Profile to switch between them." }),
+    if (hb) { aimHint(hb); return; }
+    hb = el("div", { id: "r4ps-hint", class: "r4ps-hint r4ps-bnote", role: "dialog", "aria-labelledby": "r4ps-hint-t", "aria-describedby": "r4ps-hint-b" },
+      el("h2", { id: "r4ps-hint-t", class: "r4ps-hintt", text: "You look after more than one brand" }),
+      el("p", { id: "r4ps-hint-b", text: "Tap Switch brand to move between them. Each brand has its own content, calendar and tasks." }),
       el("button", { type: "button", class: "r4ps-hintok", text: "Got it", onclick: () => hintSeen() }));
     document.body.append(hb);
+    aimHint(hb);
+    if (!ps.aimOn) { ps.aimOn = true; addEventListener("resize", () => aimHint(document.getElementById("r4ps-hint"))); }
   }
   const r4SN = renderSideNav;
   renderSideNav = function () { const out = r4SN.apply(this, arguments); paint(); return out; };

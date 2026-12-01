@@ -22,13 +22,29 @@
      visit. "Don't show again" stops every set from showing by itself (the menu's How it works still plays them).
      Got it marks that set as seen. Keys: right or down = Next, left or up = Back, Escape = Later; Tab stays in the box.
    - Stored: localStorage "m7r-tour:r4:<set>" = 1 (seen), "m7r-tour:r4:off" = 1 (don't show again); sessionStorage
-     "m7r-tourlater:r4:<set>" = 1 (later, this visit only). */
+     "m7r-tourlater:r4:<set>" = 1 (later, this visit only).
+   [2 Dec 2026] People who look after more than one brand (Lee: "their first info box should be a guide/note that tells
+   them how they switch brands"; "a fixed line 'switch brand'"):
+   - The "Switch brand" line: this file adds a "Switch brand" button inside the menu's brand box, under "Signed in as…",
+     whenever S.brands has two or more brands (client view and our Client view only; R4D.on() is false on our own view).
+     It opens the same list as the small arrow next to the brand name (brandMenu, or teamBrandMenu in our Client view).
+     It lives here, not in r4_shell.js, so it can go live by itself. The phone has its own line (r4p_shell.js).
+   - The note "You look after more than one brand": set "brands", one card lighting that line. It is the first thing
+     shown: every other set (pages and cards) waits until it is closed with Got it (Escape counts as Got it; it has no
+     Later and no Don't show again, and "Don't show again" from another set does not stop it). It is also card 1 of
+     every page's How it works for these people (a set then keeps its first 5 cards: Lee's limit).
+   - Stored: localStorage "m7r-brandnote" or "m7r-brandnote:<person>" = 1 (person: a short code made from the personal
+     link, the person's name, or our team member's name). r4p_shell.js reads and writes the same key, so the note shows
+     once per browser and person, laptop or phone. */
 (function () {
   "use strict";
   if (window.R4TOUR) return;
 
   // ---------- the words (one idea per sentence; measured: Flesch-Kincaid grade 8 or under, see NOTES_TOUR.md) ----------
   const W = {
+    brands: {      // [2 Dec 2026] the first note for people with more than one brand
+      note: ["You look after more than one brand", "Click Switch brand to move between them. Each brand has its own content, calendar and tasks."],
+    },
     home: {
       hero: ["Start here", "This black box shows what we need from you next. Click Open to see it."],
       heroCalm: ["Start here", "This box shows what we need from you next. Right now, nothing is waiting."],
@@ -124,6 +140,56 @@
     return null;
   }
   const step = (pair, el, extra) => (el ? Object.assign({ t: pair[0], b: pair[1], el }, extra || {}) : null);
+
+  // ---------- [2 Dec 2026] more than one brand: the "Switch brand" line and its note ----------
+  const manyBrands = () => { try { return !!(S.brands && S.brands.length > 1); } catch (e) { return false; } };
+  const hash = (s) => { let x = 5381; for (const c of String(s)) x = ((x * 33) ^ c.charCodeAt(0)) >>> 0; return x.toString(36); };
+  function personKey() {          // who is looking, where the page knows it (never the link itself: a short code made from it)
+    try { if (typeof UTOKEN !== "undefined" && UTOKEN) return "u" + hash(UTOKEN); } catch (e) {}
+    try { if (typeof PERSON !== "undefined" && PERSON && PERSON.name) return "p" + hash(PERSON.name); } catch (e) {}
+    try { if (TEAM.on && TEAM.me) return "t" + hash(TEAM.me); } catch (e) {}
+    return "";
+  }
+  const BKEY = () => { const p = personKey(); return "m7r-brandnote" + (p ? ":" + p : ""); };
+  const brandSeen = () => !!lget(BKEY());
+  const brandDone = () => lset(BKEY(), 1);
+  const SWAP = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h15M15.5 4.5 19 8l-3.5 3.5M20 16H5M8.5 12.5 5 16l3.5 3.5"/></svg>';
+  function openSwitch(e) {          // the same list the small arrow opens (Release 3's own brand menu)
+    const b = e.currentTarget;
+    let ed = false; try { ed = typeof teamCard === "function" && teamCard(); } catch (x) {}
+    try {
+      if (ed && typeof teamBrandMenu === "function") return teamBrandMenu({ currentTarget: b });
+      if (typeof brandMenu === "function") return brandMenu({ currentTarget: b });
+    } catch (x) {}
+    const sw = b.closest(".r4-client")?.querySelector(".cn-sw"); if (sw) sw.click();
+  }
+  function brandLine() {          // inside the menu's brand box, under "Signed in as…"
+    const box = document.querySelector("#sidenav.r4-menu .r4-client"); if (!box) return;
+    const had = box.querySelector(".r4t-swl");
+    if (!r4on() || !manyBrands()) { if (had) had.remove(); return; }
+    if (had) return;
+    const btn = E("button", { type: "button", class: "r4t-swl brandsw", "aria-haspopup": "menu", "aria-expanded": "false", onclick: openSwitch },
+      E("span", { class: "r4t-swi", "aria-hidden": "true", html: SWAP }), E("span", { class: "r4t-swt", text: "Switch brand" }));
+    const after = box.querySelector(":scope > .r4-who") || box.querySelector(":scope > .r4-cl1");
+    if (after) after.after(btn); else box.append(btn);
+  }
+  try {
+    if (typeof renderSideNav === "function") { const rsn = renderSideNav; renderSideNav = function () { const out = rsn.apply(this, arguments); try { brandLine(); } catch (e) {} return out; }; }
+  } catch (e) {}
+  const brandStep = () => (manyBrands() ? step(W.brands.note, first("#sidenav .r4t-swl")) : null);
+  // the other brands arrive a moment after the page (loadBrands): the tips wait for that read, at most 5 seconds
+  const BR = { done: false, at: 0 };
+  try {
+    if (typeof loadBrands === "function") { const lb = loadBrands; loadBrands = async function () { try { return await lb.apply(this, arguments); } finally { BR.done = true; } }; }
+    else BR.done = true;
+  } catch (e) { BR.done = true; }
+  function brandsKnown() {
+    if (BR.done || manyBrands()) return true;
+    let d = false; try { d = !!S.data; } catch (e) {}
+    if (!d) return false;
+    if (!BR.at) BR.at = Date.now();
+    return Date.now() - BR.at > 5000;
+  }
   const r4on = () => { try { return !!(window.R4D && R4D.on()) && document.body.classList.contains("r4"); } catch (e) { return false; } };
   const cardSt = () => { try { return window.R4C && R4C._state && R4C._state.root ? R4C._state : null; } catch (e) { return null; } };
   const cardOpen = () => { try { return !!(window.R4C && R4C.isOpen && R4C.isOpen()); } catch (e) { return false; } };
@@ -148,6 +214,7 @@
 
   // ---------- the sets: at most 5 cards each; a card returns null when its part is not on screen ----------
   const SETS = {
+    brands: [brandStep],          // [2 Dec 2026] the first note for people with more than one brand (not a page: never in the menu)
     home: [
       () => { const hero = first("#app .r4p-hero"); return hero && step(first(".r4p-go", hero) ? W.home.hero : W.home.heroCalm, hero); },
       () => {
@@ -257,9 +324,13 @@
     x: '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5.5 5.5l9 9M14.5 5.5l-9 9"/></svg>',
   };
   function start(set, manual) {
-    const fns = SETS[set]; if (!fns) return false;
+    let fns = SETS[set]; if (!fns) return false;
     if (T) stop();
-    const live = fns.filter((f) => { try { return !!f(); } catch (e) { return false; } });
+    // [2 Dec 2026] more than one brand: the brand note is card 1 of a page's How it works (a set keeps its first 5 cards)
+    const withBrand = !!manual && set !== "brands" && !set.startsWith("card") && manyBrands();
+    if (withBrand) fns = [brandStep, ...fns];
+    let live = fns.filter((f) => { try { return !!f(); } catch (e) { return false; } });
+    if (withBrand) live = live.slice(0, 5);
     if (!live.length) return false;
     // the dim layer is one shape with a hole cut for each lit part (several parts far apart get a hole each), and a lime
     // ring round each hole
@@ -317,12 +388,13 @@
     const n = T.steps.length, last = k === n - 1;
     const next = E("button", { type: "button", class: "r4t-btn r4t-main r4t-next", onclick: () => (last ? finish() : show(T.k + 1, 1)) }, last ? "Got it" : "Next");
     const back = k > 0 ? E("button", { type: "button", class: "r4t-btn r4t-back", onclick: () => show(T.k - 1, -1) }, "Back") : null;
-    const never = T.manual ? null : E("button", { type: "button", class: "r4t-never", onclick: never_ }, "Don’t show again");
+    const isBrand = T.set === "brands";          // [2 Dec 2026] the brand note closes with Got it only
+    const never = T.manual || isBrand ? null : E("button", { type: "button", class: "r4t-never", onclick: never_ }, "Don’t show again");
     const dots = E("span", { class: "r4t-dots", "aria-hidden": "true" }, ...T.steps.map((_, i) => E("i", { class: "r4t-dot" + (i === k ? " r4t-dot-on" : i < k ? " r4t-dot-done" : "") })));
     const chips = s.chips ? E("div", { class: "r4t-chips" }, ...s.chips.map((c, i) => E("span", { class: "r4t-chip" + (i === 0 ? " main" : "") }, c))) : null;
     T.tip.replaceChildren(
-      E("div", { class: "r4t-top" }, E("span", { class: "r4t-n", text: `${k + 1} of ${n}` }), dots, E("span", { class: "r4t-sp" }),
-        E("button", { type: "button", class: "r4t-x", "aria-label": "Later", title: "Later: show it next time", html: ICON.x, onclick: () => stop("later") })),
+      ...(isBrand ? [] : [E("div", { class: "r4t-top" }, E("span", { class: "r4t-n", text: `${k + 1} of ${n}` }), dots, E("span", { class: "r4t-sp" }),
+        E("button", { type: "button", class: "r4t-x", "aria-label": "Later", title: "Later: show it next time", html: ICON.x, onclick: () => stop("later") }))]),
       E("div", { class: "r4t-words", "aria-live": "polite" }, E("h3", { id: "r4t-t", class: "r4t-t", text: s.t }), E("p", { id: "r4t-b", class: "r4t-b", text: nw(s.b) }), chips, s.b2 ? E("p", { class: "r4t-b r4t-b2", text: nw(s.b2) }) : null),
       E("div", { class: "r4t-foot" }, never, E("span", { class: "r4t-sp" }), back, next));
     T.tip.classList.remove("r4t-in"); void T.tip.offsetWidth; T.tip.classList.add("r4t-in");
@@ -343,11 +415,14 @@
   function contextGone() {
     if (!T) return true;
     if (!r4on() || innerWidth < 901) return true;
+    if (T.set === "brands") return cardOpen() || !first("#sidenav .r4t-swl");          // it comes back when the line can be seen again
     if (T.set.startsWith("card")) return cardFam() !== T.set;
     return pageKey() !== T.set || cardOpen();          // a card opened over the page (Back, a link): the page's set gives way
   }
   function place() {
     if (!T) return;
+    // [2 Dec 2026] a set that started by itself gives way if the brand note turns out to be needed (it comes first)
+    if (!T.manual && T.set !== "brands" && manyBrands() && !brandSeen()) return stop();
     if (contextGone()) return stop("later");
     let els = [].concat(T.cur.el).filter((e) => e && e.isConnected && vis(e));
     if (!els.length) {          // the page drew itself again: find the part again
@@ -414,7 +489,7 @@
   function onKey(e) {
     if (!T) return;
     const k = e.key;
-    if (k === "Escape") { e.preventDefault(); e.stopImmediatePropagation(); stop("later"); return; }
+    if (k === "Escape") { e.preventDefault(); e.stopImmediatePropagation(); if (T.set === "brands") finish(); else stop("later"); return; }
     if (k === "Tab") {          // focus stays in the box
       const f = all("button:not([disabled])", T.tip).filter((x) => x.offsetParent !== null);
       if (f.length) {
@@ -432,7 +507,7 @@
   }
   function onResize() { if (!T) return; if (!r4on() || innerWidth < 901) return stop("later"); later(); }
   function onPop() { if (T) setTimeout(() => { if (T && contextGone()) stop("later"); else later(); }, 80); }
-  function finish() { if (!T) return; lset(KEY(T.set), 1); stop(); }
+  function finish() { if (!T) return; if (T.set === "brands") brandDone(); else lset(KEY(T.set), 1); stop(); }
   function never_() { if (!T) return; lset(OFF, 1); lset(KEY(T.set), 1); stop(); }
   function stop(how) {
     if (!T) return;
@@ -481,6 +556,12 @@
     if (!TEST_OK || T || Date.now() < AUTO.quietUntil) return null;
     if (!r4on() || innerWidth < 901) return null;
     try { if (TEAM.on && !TEAM.client) return null; } catch (e) {}
+    // [2 Dec 2026] more than one brand: the brand note comes first; every other set waits until it is closed with Got it
+    if (!brandsKnown()) return null;
+    if (manyBrands() && !brandSeen()) {
+      if (blocked() || cardOpen() || !first("#sidenav .r4t-swl")) return null;
+      return { set: "brands", sig: "brands" };
+    }
     if (lget(OFF)) return null;
     if (blocked()) return null;
     if (cardOpen()) {
@@ -533,7 +614,9 @@
 
   // ---------- the public part ----------
   window.R4TOUR = {
-    has(k) { return !!k && (k === "card" || (Object.prototype.hasOwnProperty.call(SETS, k) && !String(k).startsWith("card"))); },
+    has(k) { return !!k && k !== "brands" && (k === "card" || (Object.prototype.hasOwnProperty.call(SETS, k) && !String(k).startsWith("card"))); },
+    // [2 Dec 2026] the brand note, shared with the phone (r4p_shell.js): one key per browser and person
+    brands: { many: manyBrands, seen: brandSeen, done: brandDone, line: brandLine },
     open(k, o) {
       o = o || {};
       if (!r4on()) return false;
@@ -562,7 +645,7 @@
   };
   function boot() {
     watch(); watchCard();
-    try { if (r4on()) renderSideNav(); } catch (e) {}          // the menu may have been drawn before this file: show How it works
+    try { if (r4on()) renderSideNav(); } catch (e) {}          // the menu may have been drawn before this file: show How it works (and the Switch brand line)
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot, { once: true }); else setTimeout(boot, 0);
 })();
