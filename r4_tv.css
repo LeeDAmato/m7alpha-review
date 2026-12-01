@@ -146,6 +146,13 @@ body.r4 .r4p-hero.r4cov .r4p-herot { max-width: 60%; }
 body.r4 .r4p-hero.r4cov .r4p-herom { white-space: normal; color: #E9E8E4; }
 body.r4 .r4p-hero.r4cov .r4p-herot, body.r4 .r4p-hero.r4cov .r4p-hw > div { text-shadow: 0 1px 6px rgba(17,17,17,.55); }
 body.r4 .r4p-hero.r4cov .r4p-hw > div { background: rgba(17,17,17,.72); border-color: rgba(250,249,246,.16); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+/* [1 Dec 2026] Lee: the "Nothing waits for you right now" card kept its day colours (dark words, dark green label and tick) on top of the
+   photo's dark shade, so they could hardly be seen. With a photo it now takes the same light words as the busy card, day and night. */
+body.r4 .r4p-hero.r4p-calm.r4cov { background: var(--r4p-hero); border-color: var(--r4p-herob); }
+body.r4 .r4p-hero.r4p-calm.r4cov .r4p-ask { color: #F2F2F2; }
+body.r4 .r4p-hero.r4p-calm.r4cov .r4p-k { color: var(--r4p-lime); }
+body.r4 .r4p-hero.r4p-calm.r4cov .r4p-tick { background: rgba(140,198,63,.26); box-shadow: inset 0 0 0 1.5px rgba(140,198,63,.6); }
+body.r4 .r4p-hero.r4p-calm.r4cov .r4p-tick svg { stroke: #A6DB5B; }
 @media (max-width: 900px) {
   /* phones: the words run the full width, so the shade covers it all */
   body.r4 .r4p-hero.r4cov > .r4cov-shade { background: linear-gradient(180deg, rgba(17,18,20,.76) 0%, rgba(17,18,20,.58) 50%, rgba(17,18,20,.74) 100%); }
@@ -155,3 +162,19 @@ body.r4 .r4p-hero.r4cov .r4p-hw > div { background: rgba(17,17,17,.72); border-c
 body.r4 .r4tv-bar .r4p-btn.r4tv-danger { color: var(--r4p-chg); border-color: var(--r4p-chg); background: var(--r4p-card); }
 body.r4 .r4tv-bar .r4p-btn.r4tv-danger:hover { background: var(--r4p-chg-bg); }
 body.r4 .r4tv-bar .r4tv-barask .r4p-btn.r4tv-danger, body.r4 .r4tv-bar.r4tv-barask .r4p-btn.r4tv-danger { background: var(--r4p-chg); color: var(--r4p-card); }
+/* [1 Dec 2026] Content's views in our view (r4_tv.js; the shared look is r4_pages.css): the email tile fills its button and
+   has no stage label on the picture (ours sits under it); an advert's two sizes; Articles two across with their details */
+body.r4 .r4tv-content .r4tv-pic > .r4p-art.r4tv-nlface { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 14px; }
+body.r4 .r4tv-content .r4tv-pic > .r4p-art.r4tv-nlface .r4p-nlt { padding-top: 11px; }
+body.r4 .r4tv-content .r4tv-nlpic > .r4p-art.r4p-nlw { position: absolute; inset: 0; width: 100% !important; height: 100% !important; }
+body.r4 .r4tv-content .r4tv-t.r4tv-nlt { display: flex; flex-direction: column; flex: none; width: 168px; }
+body.r4 .r4tv-content .r4tv-nlt .r4tv-meta .r4tv-mt { white-space: normal; }
+body.r4 .r4tv-content .r4tv-pic:hover > .r4p-nlw .r4p-nlf { box-shadow: 0 8px 22px rgba(17, 17, 17, .16); }
+body.r4 .r4tv-content .r4tv-on .r4tv-pic > .r4p-nlw .r4p-nlf { border-color: var(--r4p-lime); }
+body.r4 .r4tv-content .r4tv-pic > .r4p-art.r4tv-duo { position: absolute; inset: 0; height: 100%; }
+body.r4 .r4tv-content .r4tv-arts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px 18px; max-width: 940px; }
+body.r4 .r4tv-content .r4tv-arts .wt.r4tv-artc { min-width: 0; }
+body.r4 .r4tv-content .r4tv-arts .r4tv-artc > .r4tv-pic { width: 100% !important; height: auto !important; aspect-ratio: 16 / 10; }
+body.r4 .r4tv-content .r4tv-arts .r4tv-artc .r4tv-meta { justify-content: space-between; flex-wrap: nowrap; }
+body.r4 .r4tv-content .r4tv-arts .r4tv-artc .r4tv-mt { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+body.r4 .r4tv-content .r4p-nlv { margin-top: 2px; }

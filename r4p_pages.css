@@ -122,6 +122,27 @@
   body.r4 .r4p-content .r4p-wrap .r4pp-pick .r4p-picko { flex: 1; min-width: 0; }
   body.r4 .r4p-content .r4p-wrap .r4pp-pick .r4p-picko .r4p-art { width: 100% !important; height: auto !important; aspect-ratio: 4 / 5; }
   body.r4 .r4p-content.r4pp-searching > .r4p-row { display: none; }
+  /* [1 Dec 2026] Content's views on a phone: the view buttons stay (one sideways line, as the task line); an advert's two
+     sizes keep their row height; a newsletter tile takes the post size; a series card runs to the screen's edges */
+  body.r4 .r4p-content > .r4p-filters.r4p-views { display: flex; flex-wrap: nowrap; gap: 8px; min-width: 0; overflow-x: auto; overflow-y: hidden; scrollbar-width: none;
+    margin: 14px calc(-1 * var(--r4pp-gut)) 0; padding: 0 var(--r4pp-gut); scroll-padding-inline: var(--r4pp-gut); overscroll-behavior-x: contain; }
+  body.r4 .r4p-content > .r4p-views::-webkit-scrollbar { display: none; }
+  body.r4 .r4p-content .r4p-duotile > .r4p-art.r4p-duo { width: 226px !important; height: 165px !important; }
+  body.r4 .r4p-content .r4p-wrap .r4p-duotile { grid-column: 1 / -1; }
+  body.r4 .r4p-content .r4p-wrap .r4p-duotile > .r4p-art.r4p-duo { width: auto !important; height: 220px !important; }
+  body.r4 .r4p-nlt { padding: 36px 9px 8px; }
+  body.r4 .r4p-nlmany .r4p-nlt { padding-top: 9px; }
+  body.r4 .r4p-nlmany.r4p-nlchip .r4p-nlt { padding-top: 38px; }
+  body.r4 .r4p-nlt b { font-size: 12.5px; }
+  body.r4 .r4p-nlt > span { -webkit-line-clamp: 1; }
+  body.r4 .r4p-content .r4p-meta.r4p-nlm { white-space: normal; text-overflow: clip; font-size: 13px; }
+  body.r4 .r4p-nlv { gap: 14px; margin-top: 16px; }
+  body.r4 .r4p-nlc { margin: 0 -6px; padding: 14px 8px 8px; border-radius: 16px; }
+  body.r4 .r4p-nlwhen, body.r4 .r4p-nlch { padding: 0 6px; }
+  body.r4 .r4p-nlrow { min-height: 64px; }
+  body.r4 .r4p-nlrt b { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.25; }
+  body.r4 .r4p-nlst .r4p-chip { max-width: 104px; overflow: hidden; text-overflow: ellipsis; }
+  body.r4 .r4p-ainf { flex-wrap: wrap; row-gap: 6px; }
   body.r4 .r4pp-fh { margin: 18px 0 10px; }
   body.r4 .r4pp-fh b { display: block; font-size: 17px; line-height: 1.25; }
   body.r4 .r4pp-fh small { display: block; font-size: 13px; color: var(--r4p-ink2); margin-top: 2px; }

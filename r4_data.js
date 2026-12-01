@@ -14,12 +14,14 @@
      a piece: { id, it (get_review item, null if only in the library), lib (get_library piece or null), panel ({c,p} for
        a document card), title, kind, kindLabel, date "YYYY-MM-DD"|null, time "HH:MM"|null, platforms [..], campaign,
        promo, promoLabel, status: "wait"|"approve"|"change"|"choose"|"scheduled"|"published"|"done", statusLabel,
-       media [..], thumb (url or null), slides (number of media), choice (it.choice or null), waiting (bool) }
+       media [..], thumb (url or null), slides (number of media), choice (it.choice or null), waiting (bool),
+       task (the client's task name, no date), caption, group, email (bool: kind "email" or the "email" channel) }   [1 Dec 2026]
 */
 (function () {
   "use strict";
   const KIND = { post: "Post", carousel: "Carousel", story: "Story", advert: "Advert", ad: "Advert", video: "Video", reel: "Reel",
-    photo_set: "Photo set", article: "Article", form: "Lead form", plan: "Plan", document: "Document", report: "Report", question: "Question", wording: "Wording" };
+    photo_set: "Photo set", article: "Article", form: "Lead form", plan: "Plan", document: "Document", report: "Report", question: "Question", wording: "Wording",
+    email: "Email" };
   const PROMO = { organic: "Timeline post", advert: "Advert", ad: "Advert", promotional: "Advert", promo: "Advert", both: "Timeline post and advert" };
   const STATUS = { wait: "Waiting for you", change: "Changes asked", approve: "Approved", choose: "Picked", scheduled: "Scheduled", published: "Published", done: "Done" };
   let LIB = null, LIBP = null;
@@ -37,6 +39,8 @@
   function kindOf(it, lib) {
     const src = it || lib || {};
     if (it && it.panel) return /plan/i.test(it.title) ? "plan" : /report/i.test(it.title) ? "report" : "document";
+    // [1 Dec 2026, Content views] an email (kind "email", or sent on the "email" channel) is never read as an article
+    if (isEmailSrc(src) || (lib && isEmailSrc(lib))) return "email";
     try { if (it && typeof isArticle === "function" && isArticle(it)) return "article"; } catch (e) {}
     if (/lead form|\bform\b/i.test(String(src.title || "")) || /form/i.test(String(src.group || ""))) return "form";
     const k = String(src.kind || (lib && lib.kind) || "").toLowerCase();
@@ -47,6 +51,15 @@
     if (m.some((x) => x.type === "video")) return "video";
     if (m.length > 1) return "carousel";
     return "post";
+  }
+  const isEmailSrc = (s) => !!s && (String(s.kind || "").toLowerCase() === "email" || (Array.isArray(s.platforms) && s.platforms.some((x) => /^e-?mail$/i.test(String(x || "").trim()))));
+  // [1 Dec 2026, Content views] the client's task a piece belongs to (as Release 3's taskOf names it, without its date):
+  // the piece's own task, else its batch's title. The Adverts view groups its rows by it.
+  const noDateT = (t) => { try { return noDate(t); } catch (e) { return t; } };
+  function taskName(it, lib) {
+    let t = (it && it.task) || (lib && (lib.task || lib.round_title || lib.batch)) || "";
+    if (!t && it) { try { const r = (S.data.rounds || []).find((x) => x.items.some((y) => y.id === it.id)); if (r) t = r.title || ""; } catch (e) {} }
+    return noDateT(String(t || "").replace(/\s+/g, " ").trim());
   }
   function make(it, lib, extra) {
     const src = it || lib || {};
@@ -66,6 +79,9 @@
       promo, promoLabel: PROMO[promo] || "", status, statusLabel: STATUS[status] || "",
       media: src.media || [], thumb: thumbOf(it, lib), slides: (src.media || []).length, choice: (it && it.choice) || null,
       waiting: status === "wait",
+      // [1 Dec 2026, Content views] the task name (Adverts view), the words (an article's reading time) and its group
+      task: taskName(it, lib), caption: String((it && it.caption) || (lib && lib.caption) || ""), group: String(src.group || (lib && lib.group) || ""),
+      email: kind === "email",
     }, extra || {});
   }
   function waitingPieces() {

@@ -381,7 +381,7 @@
     } catch (e) {}
     const night = document.body.classList.contains("night");
     foot.append(el("button", { type: "button", class: "r4-foot-b", onclick: () => {
-      const v = document.body.classList.toggle("night"); try { store.set("m7r-night", v ? 1 : null); } catch (e) {}
+      const v = document.body.classList.toggle("night"); try { store.set(window.m7NightKey ? m7NightKey() : "m7r-night", v ? 1 : null); } catch (e) {}      // [1 Dec 2026] team or client setting
       document.querySelectorAll(".nightbtn").forEach((x) => x._paint?.());
       document.querySelectorAll("iframe").forEach((f) => { try { f.contentDocument.body.classList.toggle("night", v); } catch (e) {} });
       renderSideNav();

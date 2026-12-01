@@ -106,7 +106,9 @@
     try {
       const ps = contentPieces();
       if (!ps.length || !r.querySelector(".r4p-filters")) return;          // "Nothing here yet.": nothing to search
-      const types = typesHere(ps);
+      // [1 Dec 2026, Content views] the type buttons are the finer types of the Posts and Adverts views only (r4_pages.js)
+      let v = "all"; try { v = R4P.view ? R4P.view() : "all"; } catch (e) {}
+      const types = v === "posts" || v === "adverts" ? typesHere((R4P.viewPieces && R4P.viewPieces()) || ps) : [];
       if (MS.type && !types.includes(MS.type)) MS.type = null;
       const box = searchBox(); const clear = box.querySelector(".r4m-x"); if (clear) clear.hidden = !MS.q;
       if (MS.input.value !== MS.q) MS.input.value = MS.q;
@@ -116,7 +118,7 @@
       const top = r.querySelector(":scope > .r4p-top");
       if (top) top.append(sw);
       const bar = h("div", { class: "r4m-bar" }, top ? null : sw, types.length > 1 ? typeChips(types) : null);
-      if (bar.childNodes.length) r.querySelector(".r4p-filters").after(bar);
+      if (bar.childNodes.length) (r.querySelector(":scope > .r4p-views") || r.querySelector(".r4p-filters")).after(bar);
       if (MS.focus) { try { MS.input.focus({ preventScroll: true }); } catch (e) {} }
       apply(r);
     } catch (e) { console.warn("R4-merge content", e); }
@@ -140,9 +142,11 @@
       // "10 pieces" beside a row's name reads "1 of 10 pieces" while some are hidden, by the search, the type or Content's own
       // buttons (a task row's own line, "Task on Home · 8 to review", is left as it is)
       const sub = sec.querySelector(".r4p-rowh small");
+      // [1 Dec 2026] an email series tile counts its emails (data-count, r4_pages.js), so the line matches what is shown
+      const pcs = [...sec.querySelectorAll("button.r4p-tile[data-id]:not([hidden])")].reduce((a, b) => a + (+b.dataset.count || 1), 0);
       if (sub) { if (sub.dataset.r4m == null) sub.dataset.r4m = sub.textContent;
         const m = /^(\d+) (pieces?)$/.exec(sub.dataset.r4m);
-        sub.textContent = m && n < +m[1] ? `${n} of ${m[1]} ${+m[1] === 1 ? "piece" : "pieces"}` : sub.dataset.r4m; }
+        sub.textContent = m && pcs < +m[1] ? `${pcs} of ${m[1]} ${+m[1] === 1 ? "piece" : "pieces"}` : sub.dataset.r4m; }
       if (typeof sec._check === "function") { try { sec._check(); } catch (e) {} }
     });
     r.querySelector(".r4m-empty")?.remove();

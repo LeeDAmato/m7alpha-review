@@ -49,7 +49,7 @@
     try {
       const a = q();
       if (!PHONE.matches || !(a.get("c") || a.get("u")) || a.get("in")) { D.classList.add("r4ps-lift"); return; }
-      try { if (JSON.parse(localStorage.getItem("m7r-night"))) D.classList.add("r4ps-bootn"); } catch (e) {}
+      try { if (JSON.parse(localStorage.getItem(window.m7NightKey ? m7NightKey() : "m7r-night"))) D.classList.add("r4ps-bootn"); } catch (e) {}      // [1 Dec 2026] team or client setting
       let mo = null, t = 0;
       const lift = () => { D.classList.add("r4ps-lift"); D.classList.remove("r4ps-bootn"); if (mo) { mo.disconnect(); mo = null; } clearTimeout(t); };
       const check = () => {
@@ -333,7 +333,7 @@
     } catch (e) {}
   }
   function nightToggle() {
-    const v = document.body.classList.toggle("night"); try { store.set("m7r-night", v ? 1 : null); } catch (e) {}
+    const v = document.body.classList.toggle("night"); try { store.set(window.m7NightKey ? m7NightKey() : "m7r-night", v ? 1 : null); } catch (e) {}      // [1 Dec 2026] team or client setting
     document.querySelectorAll(".nightbtn").forEach((x) => x._paint?.());
     document.querySelectorAll("iframe").forEach((f) => { try { f.contentDocument.body.classList.toggle("night", v); } catch (e) {} });
     try { renderSideNav(); } catch (e) {}

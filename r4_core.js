@@ -36,6 +36,10 @@
     x: ["X", '<svg viewBox="0 0 18 18" aria-hidden="true"><rect width="18" height="18" rx="5" fill="#111214"/><path d="M5 4.8h2.4l5.6 8.4h-2.4zM12.6 4.8 5.4 13.2" stroke="#FAF9F6" stroke-width="1.4" fill="none"/></svg>'],
   };
   PLAT.twitter = PLAT.x; PLAT.gbp = ["Google Business", PLAT.google[1]];
+  // [1 Dec 2026, Content views] the email channel: a mail icon (an unknown channel fell back to the X icon)
+  PLAT.email = ["Email", '<svg viewBox="0 0 18 18" aria-hidden="true"><rect width="18" height="18" rx="5" fill="#4B5563"/><rect x="3.6" y="5.2" width="10.8" height="7.6" rx="1.3" fill="none" stroke="#FAF9F6" stroke-width="1.4"/><path d="m4.2 6 4.8 3.7L13.8 6" fill="none" stroke="#FAF9F6" stroke-width="1.4" stroke-linejoin="round"/></svg>'];
+  PLAT["e-mail"] = PLAT.email; PLAT.newsletter = PLAT.email;
+  const EM = (p) => { try { return !!(window.R4EM && R4EM.is(p)); } catch (e) { return false; } };      // an email (r4_pages.js draws it)
   const E = (...a) => h(...a);
   const ic = (svg, cls) => E("span", { class: cls || "r4c-ic", "aria-hidden": "true", html: svg });
   const dateOf = (iso) => { if (!iso) return null; const s = String(iso); const d = new Date(s.length <= 10 ? s + "T12:00:00" : s); return isNaN(d) ? null : d; };
@@ -76,6 +80,10 @@
   }
   const cur = () => (C.id ? pieceOf(C.id) : null);
   function makeRun(rowKey, p) {
+    // [1 Dec 2026] an email in a series: Previous / Next go along the series, in order ("2 of 3 · Welcome emails")
+    try { const ch = EM(p) ? R4EM.run(p.id) : null; if (ch) { const ps = ch.ids.map((x) => R4D.piece(x)).filter(Boolean);
+      let order = []; try { order = R4D.rows().map((x) => x.key); } catch (e) {}
+      return { key: ch.key, title: ch.title, ids: ps.map((x) => x.id), cache: new Map(ps.map((x) => [x.id, x])), answers: new Map(), order }; } } catch (e) {}
     let row = null; try { row = R4D.rows().find((r) => r.key === rowKey) || null; } catch (e) {}
     const pieces = row && row.pieces.some((x) => x.id === p.id) ? row.pieces : [p];
     let order = []; try { order = R4D.rows().map((x) => x.key); } catch (e) {}
@@ -91,6 +99,7 @@
   }
   function shapeOf(p) {
     if (p.panel) return "doc";
+    if (EM(p)) return "email";
     const it = p.it;
     if (it && (p.choice || ((typeof questionsOf === "function") && questionsOf(it).length))) return "pick";
     if (it && (typeof isArticle === "function") && isArticle(it)) return "article";
@@ -108,6 +117,7 @@
   function docWord(p) { const t = p.title || ""; return /report/i.test(t) ? "report" : /plan/i.test(t) || p.kind === "plan" ? "plan" : /proposal/i.test(t) ? "proposal" : "document"; }
   function typeLabel(p, shape) {
     if (shape === "pick") return "Pick one";
+    if (shape === "email") return "Email";
     if (shape === "doc") return cap1(docWord(p));
     if (shape === "article") return (p.it && (typeof isArticle === "function") && isArticle(p.it)) || (p.media || []).length ? "Article" : "Wording";
     const k = isLeadForm(p) ? "Lead form" : p.kindLabel || "Post", n = (p.media || []).length;
@@ -253,7 +263,7 @@
   }
 
   // ---------- drawing the centred card ----------
-  function sizeOf(p, shape) { return shape === "doc" || shape === "article" && ((p.it && p.it.caption) || "").length > 600 ? "doc" : shape === "pick" ? "pick" : shape === "two" ? "two" : "post"; }
+  function sizeOf(p, shape) { if (shape === "email") return "two"; return shape === "doc" || shape === "article" && ((p.it && p.it.caption) || "").length > 600 ? "doc" : shape === "pick" ? "pick" : shape === "two" ? "two" : "post"; }
   function draw() {
     if (!C.root || C.mode !== "card") return;
     if (C.ro) { C.ro.disconnect(); C.ro = null; }
@@ -387,6 +397,16 @@
   }
   function drawArt(p, shape) {
     const art = C.refs.art; if (!art) return;
+    // [1 Dec 2026] an email: its inbox line, the Computer / Phone switch and the whole email at its reading width (R4EM)
+    if (shape === "email") {
+      const r = R4EM.block({ id: p.id, title: p.title, media: p.media || [], slide: C.slide,
+        setSlide: (k, redraw) => { C.slide = Math.max(0, k); if (redraw) { drawArt(p, C.shape); syncComments(p); } },
+        pins: (box, m) => pinsOn(p, box, m), redraw: () => { if (!(C.root && C.mode === "card" && C.id === p.id)) return;
+          const ch = R4EM.run(p.id); if (ch && (!C.run || C.run.key !== ch.key)) { C.run = makeRun(null, p); draw(); } else drawArt(p, C.shape); } });
+      art.classList.add("r4em-art"); art.replaceChildren(r.el, pinHint());
+      const pl = C.card && C.card.querySelector(".r4pin-listbox"); if (pl) pl.replaceWith(pinsBox(p));
+      return;
+    }
     // the two sizes side by side on a laptop only; on a phone they are slides, one size at a time (Lee, 27 Nov 2026)
     if (shape === "two" && !matchMedia("(max-width: 900px)").matches) {
       const s = sizesOf(p);
@@ -1011,7 +1031,13 @@
     try { const s = it ? statusOf(it) : null; if (p.status === "approve" && (!s || !s.by || s.by === S.me)) stText = "Approved by you"; } catch (e) {}
     const [line, tone] = sideLine(p);
     const shape = p.panel ? "doc" : shapeOf(p);
-    const pic = p.thumb ? E("div", { class: "r4c-sthumb" }, E("img", { src: p.thumb, alt: cleanTitle(p.title), decoding: "async" })) : null;
+    // [1 Dec 2026] an answered email shows as an email too (inbox line, switch, the whole email; its pins read only; Previous /
+    // Next email along its series)
+    const emSide = shape === "email" ? R4EM.block({ id: p.id, title: p.title, media: p.media || [], slide: C.slide, side: true,
+      setSlide: (k, redraw) => { C.slide = Math.max(0, k); if (redraw) drawSide(true); },
+      pins: (box, m) => { const ps = pinsOf(p, m); if (ps.length && window.R4PIN) R4PIN.attach(box, { pins: ps }); },
+      nav: (id) => open(id), redraw: () => { if (C.root && C.mode === "side" && C.id === p.id) drawSide(true); } }) : null;
+    const pic = emSide ? null : p.thumb ? E("div", { class: "r4c-sthumb" }, E("img", { src: p.thumb, alt: cleanTitle(p.title), decoding: "async" })) : null;
     // the pins already on its first picture (read only here: the piece has been answered)
     try { const m0 = (p.media || [])[0]; if (pic && window.R4PIN && m0 && m0.type === "image" && pinsOf(p, m0).length) R4PIN.attach(pic, { pins: pinsOf(p, m0) }); } catch (e) {}
     const det = detailsBox(p);
@@ -1042,7 +1068,7 @@
       E("header", { class: "r4c-head" }, E("div", { class: "r4c-hl" }, E("div", { class: "r4c-chips" }, chip(typeLabel(p, shape), "type"), chip(stText, st[1])),
         E("h2", { class: "r4c-title", id: "r4c-title", text: cleanTitle(p.title) })), E("div", { class: "r4c-hr" }, closeBtn())),
       E("div", { class: "r4c-sbody" }, E("div", { class: "r4c-wash t-" + tone, role: "status" }, line),
-        pic || det ? E("div", { class: "r4c-sgrid" + (pic ? "" : " nopic") }, pic, det) : null, captionBox(p), actBox));
+        pic || det ? E("div", { class: "r4c-sgrid" + (pic ? "" : " nopic") }, pic, det) : null, emSide ? emSide.el : null, captionBox(p), actBox));
     if (status) { const s = C.card.querySelector(".r4c-status"); if (s) s.replaceWith(status); }
   }
 

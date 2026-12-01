@@ -113,7 +113,11 @@
   }
   const pool = () => { try { if (ARCH.cid !== W.cid) loadArch(); return W.items.filter((i) => !isArch(i)); } catch (e) { return []; } };
   const byId = (id) => { try { return W.items.find((x) => x.id === id) || (W.dropped || []).find((x) => x.id === id) || null; } catch (e) { return null; } };
-  const typeOfW = (i) => { if (chk(i)) return "Our checks"; try { return tileKind(i.kind, i.group_name, i.media || [], i.title) || workType(i) || "Post"; } catch (e) { return "Post"; } };
+  // [1 Dec 2026, review A3] a kind the page's own word list does not know came out as stored ("advert"): every type word
+  // starts with a capital, and advert / ad read "Advert"
+  const TYPEFIX = { advert: "Advert", ad: "Advert", ads: "Advert", form: "Form", other: "Other" };
+  const capType = (t) => { const s = String(t || "").trim(); return TYPEFIX[s.toLowerCase()] || (s ? s.charAt(0).toUpperCase() + s.slice(1).replace(/_/g, " ") : s); };
+  const typeOfW = (i) => { if (chk(i)) return "Our checks"; try { return capType(tileKind(i.kind, i.group_name, i.media || [], i.title) || workType(i) || "Post"); } catch (e) { return "Post"; } };
   const isArt = (i) => typeOfW(i) === "Article";
   const dateOf = (i) => (i.scheduled_for || i.post_date || "").slice(0, 10) || null;
   const PROMO = { organic: "Timeline post", promotional: "Advert", advert: "Advert", ad: "Advert", both: "Timeline post and advert" };
@@ -252,6 +256,7 @@
     if (!teamOn()) return baseRender.apply(this, arguments);
     el = el || document.getElementById("app"); if (!el) return;
     TV.page = page;
+    if (page !== "content") { try { R4P.vw.setUrlView(null); } catch (e) {} }          // [1 Dec 2026] &view= belongs to Content only
     // the remembered tab follows the page shown, however it was reached (address, menu, Back, a review link, a reload):
     // the team's grown tile (r4_team.js) and the page's own redraws read it
     try { if (page === "content" && S.tab !== "work") { S.tab = "work"; sess.set("m7r-tab", "work"); } else if ((page === "home" || page === "calendar") && S.tab === "work") { S.tab = "review"; sess.set("m7r-tab", "review"); } } catch (e) {}
@@ -365,8 +370,25 @@
         : E("div", { class: "r4p-card r4p-soon r4p-none", text: "Nothing planned yet." }),
       E("div", { class: "r4p-right" }, E("button", { type: "button", class: "r4p-btn r4p-sm", onclick: () => go("calendar") }, "Open the Calendar ›")));
     const root = E("div", { class: "r4p r4p-home r4tv-home", "data-page": "home" });
+    // [1 Dec 2026] "Tasks for us": what waits on M7Alpha for this client (window.M7Tasks.summary's withUs), late first, at
+    // most 5, with a link to Tasks. Nothing shows when there are none or the Tasks part is missing or does not answer.
+    const forUs = E("div", { class: "r4p-tkblock", "data-tk": "forus", hidden: true });
+    try {
+      const T = R4P.tasks, ctx = (() => { try { return PCTX; } catch (e) { return null; } })(), t0d = iso(new Date());
+      T.summary(ctx).then((d) => {
+        if (!d || !forUs.isConnected) return;
+        const us = (Array.isArray(d.withUs) ? d.withUs : []).filter((t) => t && t.id != null && !t.done);
+        if (!us.length) return;
+        const late = (t) => (t.due_on && String(t.due_on).slice(0, 10) < t0d ? 0 : 1);
+        const list = us.slice().sort((a, b) => late(a) - late(b) || String(a.due_on || "9999").localeCompare(String(b.due_on || "9999"))).slice(0, 5);
+        forUs.replaceChildren(E("div", { class: "r4p-sec" }, E("span", { text: "Tasks for us" }), E("em", { text: us.length > 5 ? `${us.length} in all` : "Only the team sees this" })),
+          E("div", { class: "r4p-card r4p-soon r4p-tklist" }, ...list.map((t) => T.line(t, late(t) === 0 ? "late" : "us"))),
+          E("div", { class: "r4p-right" }, E("button", { type: "button", class: "r4p-btn r4p-sm", onclick: () => go("tasks") }, "Open Tasks ›")));
+        forUs.hidden = false;
+      });
+    } catch (e) {}
     root.append(top, E("div", { class: "r4p-grid" },
-      E("div", { class: "r4p-main" }, hero, ...(rest.length ? [E("div", { class: "r4p-sec" }, E("span", { text: "Also waiting for you" })), ...rest] : [])),
+      E("div", { class: "r4p-main" }, hero, ...(rest.length ? [E("div", { class: "r4p-sec" }, E("span", { text: "Also waiting for you" })), ...rest] : []), forUs),
       E("div", { class: "r4p-side" }, kpis, stages, coming)));
     return root;
   }
@@ -377,6 +399,8 @@
     if (opts.stage) Object.assign(TV.cs, { stage: opts.stage, link: opts.stage === "link" ? TV.cs.link : null, ids: null, idsLabel: "" });
     if (opts.ids) Object.assign(TV.cs, { stage: "ids", ids: opts.ids, idsLabel: opts.idsLabel || "Chosen pieces", link: null });
     if ("type" in opts) TV.cs.type = opts.type;
+    if (opts.view) TV.cs.view = opts.view;          // [1 Dec 2026] all | posts | adverts | newsletters | articles | checks
+    else if (opts.stage || opts.ids) TV.cs.view = "all";          // Home's "Opens Content at …" shows every kind at that stage
     if (R4.page === "content" && TV.page === "content") redraw(); else R4.go("content");
   }
   function shownPool() {
@@ -388,15 +412,83 @@
     else if (cs.stage !== "all") list = list.filter((i) => six(i) === cs.stage);
     return list;
   }
+  // ---------- [1 Dec 2026] Content's five views, for us too: All, Posts, Adverts, Newsletters, Articles, and "Our checks · N" ----------
+  // The rules and the shared parts are r4_pages.js's (R4P.vw). Here: an email is a piece of kind "email" (or in a batch group
+  // named for emails or newsletters: our items read carries no channels); the series come from email_chains and the items'
+  // chain columns, read with the editor's sign-in once per client per visit, and only when there are emails; an article's
+  // words and channels (reading time, where it goes out) are read once, when Articles is first opened. Every read fails soft.
+  const isMail = (i) => String(i.kind || "").toLowerCase() === "email" || /\b(e-?mails?|newsletters?)\b/i.test(String(i.group_name || ""))
+    || (Array.isArray(i.platforms) && i.platforms.some((x) => /^e-?mail$/i.test(String(x || "").trim())));
+  const vcls = (i) => (chk(i) ? "check" : R4P.vw.vClass({ email: isMail(i), article: isArt(i), promo: i.promo, kind: i.kind }));
+  const thumbOfW = (i) => { try { if (i.thumb) return mediaUrl(i.thumb); const m = (i.media || [])[0]; return m ? mediaUrl(m.type === "video" ? (m.poster || m.path) : m.path) : null; } catch (e) { return null; } };
+  const TA = {          // how the shared newsletter parts read one of our pieces
+    ok: (i) => ["approved", "scheduled", "published"].includes(cs6(i)), label: (i) => LABEL[cs6(i)] || "", date: dateOf, thumb: thumbOfW,
+    chip: (i) => E("span", { class: "r4p-chip r4p-c-" + (CHIP[cs6(i)] || "plan"), text: LABEL[cs6(i)] || "" }),
+    on: (i) => !TA.base || TA.base.has(i.id),
+    open: (i, run) => { if (SEL.on) return selToggle(i.id); open(i.id, { run, row: "Newsletters" }); },
+    menu: (i, ev) => { ev.preventDefault(); if (SEL.on) return; try { workMenu(i, ev.currentTarget); } catch (x) {} },
+    picked: (i) => SEL.on && SEL.ids.has(i.id), picking: () => SEL.on, base: null,
+  };
+  async function nlLoadT(ids) {
+    const cid = W.cid;
+    const it = await TEAM.sb.from("items").select("id,chain_id,chain_pos,chain_wait,email_subject,email_preview,email_sender").in("id", ids);
+    if (!it || it.error) throw new Error("no chain columns yet");
+    const rows = it.data || [];
+    let chains = [];
+    try { const c = await TEAM.sb.from("email_chains").select("*").eq("client_id", cid); if (c && !c.error && Array.isArray(c.data)) chains = c.data.filter((x) => x && !x.hidden); } catch (e) {}
+    const em = (x) => ({ id: x.id, pos: x.chain_pos, wait: x.chain_wait, subject: x.email_subject, preview: x.email_preview, sender: x.email_sender });
+    const known = new Set(chains.map((x) => x.id));
+    return { chains: chains.map((ch) => Object.assign({}, ch, { emails: rows.filter((x) => x.chain_id === ch.id).map(em) })), singles: rows.filter((x) => !x.chain_id || !known.has(x.chain_id)).map(em) };
+  }
+  // the opened email (R4EM) reads our team's series, the same read as Content's
+  try { window.R4EM && R4EM.setSource(() => { if (!teamOn() || !loaded()) return null; const ids = (W.items || []).concat(W.dropped || []).filter(isMail).map((i) => i.id);
+    return ids.length ? { key: "t:" + W.cid, loader: () => nlLoadT(ids) } : null; }); } catch (e) {}
+  const ARTI = { cid: null, map: null, busy: false };
+  function artInfo(ids) {
+    if (ARTI.cid === W.cid && ARTI.map) return ARTI.map;
+    if (ARTI.busy || !ids.length) return null;
+    ARTI.busy = true; const cid = W.cid;
+    Promise.resolve().then(() => TEAM.sb.from("items").select("id,caption,platforms").in("id", ids))
+      .then((r) => { ARTI.map = new Map(((r && !r.error && r.data) || []).map((x) => [x.id, x])); }, () => { ARTI.map = new Map(); })
+      .then(() => { ARTI.cid = cid; ARTI.busy = false; if (TV.page === "content" && TV.cs.view === "articles") redraw(); });
+    return null;
+  }
+  function chainTileT(ch) {
+    const VW = R4P.vw, words = VW.chainWords(ch, TA);
+    return E("div", { class: "r4tv-t r4tv-nlt", "data-chain": ch.id },
+      E("button", { type: "button", class: "r4tv-pic r4tv-nlpic", style: "width:168px;height:210px", "aria-label": `Email series: ${ch.name}. ${words}. Opens Newsletters.`,
+        onclick: () => { TV.cs.view = "newsletters"; TV.cs.type = null; VW.setUrlView("newsletters"); redraw(); VW.scrollChain(document.getElementById("app"), ch.id); } },
+        VW.nlFace(ch.emails[0], TA, true)),
+      E("span", { class: "r4p-meta r4tv-meta r4p-nlm", style: "max-width:168px" }, E("span", { class: "r4tv-mt" }, E("b", { text: ch.name }), " · " + words),
+        (() => { const b = VW.chainBehind(ch, (i) => { const k = ORDER.indexOf(cs6(i)); return k < 0 ? 9 : k; }); const s = b ? cs6(b) : null;      // the stage furthest behind (review A2)
+          return s ? E("span", { class: "r4p-chip r4p-c-" + (CHIP[s] || "plan") + " r4tv-mchip", text: LABEL[s] }) : null; })()));
+  }
   function contentPage() {
-    const cs = TV.cs, c = counts();
+    const cs = TV.cs, c = counts(), VW = R4P.vw;
     if (cs.stage === "link" && !(cs.link || []).length) cs.stage = "internal";
     const base = shownPool();
-    const types = [...new Set(base.map(typeOfW))].sort((a, b) => (a === "Our checks") - (b === "Our checks") || a.localeCompare(b));      // "Our checks" last
+    // the view (Lee's rules, 1 Dec 2026): the buttons for the kinds this client has; "Our checks · N" keeps our checks reachable
+    if (cs.view == null) cs.view = VW.urlView() || "all";
+    const every = pool(), present = new Set(every.map(vcls));
+    const views = VW.vList(present), anyChk = present.has("check") || base.some(chk);
+    if (cs.view === "checks" ? !anyChk : !views.includes(cs.view)) cs.view = "all";
+    const v = cs.view;
+    VW.setUrlView(v === "checks" ? null : v);
+    const inV = (i) => (v === "checks" ? chk(i) : VW.vIn(v, vcls(i)));
+    const vbase = base.filter(inV);
+    // the finer types (Story, Reel, Carousel…): a second, smaller row inside Posts and Adverts only
+    const types = v === "posts" || v === "adverts" ? [...new Set(vbase.map(typeOfW))].sort((a, b) => a.localeCompare(b)) : [];
     if (cs.type && !types.includes(cs.type)) cs.type = null;
-    const list = base.filter((i) => !cs.type || typeOfW(i) === cs.type);
+    const list = vbase.filter((i) => !cs.type || typeOfW(i) === cs.type);
+    const mails = [...new Map(every.concat(base).filter((i) => vcls(i) === "email").map((i) => [i.id, i])).values()];
+    const nld = mails.length && (v === "all" || v === "newsletters") ? VW.nlData("t:" + W.cid, () => nlLoadT(mails.map((i) => i.id)), () => { if (TV.page === "content") redraw(); }) : null;
     const root = E("div", { class: "r4p r4tv-content work", id: "work", "data-page": "content" });      // not "r4p-content": the client's search and tour (r4_merge.js, r4_tour.js) look for that
     const redo = () => redraw();
+    const pickView = (k) => {
+      if (cs.view === k) return;
+      cs.view = k; cs.type = null; VW.setUrlView(k === "checks" ? null : k); redo();
+      setTimeout(() => { const b = document.querySelector("#work .r4p-views"); if (b && b.getBoundingClientRect().top < 0) b.scrollIntoView({ block: "start" }); }, 40);
+    };
     const chip = (key, label, n) => E("button", { type: "button", class: "r4p-fchip", "aria-pressed": String(cs.stage === key),
       onclick: () => { Object.assign(cs, { stage: key, ids: key === "ids" ? cs.ids : null, link: key === "link" ? cs.link : null, type: null }); redo(); } }, n == null ? label : `${label} · ${n}`);
     root.append(E("div", { class: "r4p-top" }, E("div", {}, E("h1", { class: "r4p-h1", text: "Content" }),
@@ -408,18 +500,45 @@
       ...(cs.stage === "ids" ? [chip("ids", cs.idsLabel || "Chosen pieces", (cs.ids || []).length)] : []),
       chip("all", "All stages", pool().length), ...ORDER.map((k) => chip(k, LABEL[k], c[k])), dropped ? chip("dropped", "Dropped", dropped) : null,
       (() => { const na = (W.items || []).filter(isArch).length; return na || cs.stage === "archive" ? chip("archive", "Archive", na) : null; })()));      // Lee, 26 Nov: "All stages" first
+    const chkBtn = anyChk ? E("button", { type: "button", class: "r4p-fchip r4p-vchip r4tv-vchk", "data-view": "checks", "aria-pressed": String(v === "checks"), onclick: () => pickView("checks") }, `Our checks · ${base.filter(chk).length}`) : null;
+    const vb = VW.vBar(views, v, pickView, [chkBtn]); if (vb) root.append(vb);
     if (types.length > 1) root.append(E("div", { class: "r4p-filters r4tv-types", role: "group", "aria-label": "Type" },
       E("button", { type: "button", class: "r4p-fchip", "aria-pressed": String(!cs.type), onclick: () => { cs.type = null; redo(); } }, "All types"),
-      ...types.map((t) => E("button", { type: "button", class: "r4p-fchip", "aria-pressed": String(cs.type === t), onclick: () => { cs.type = cs.type === t ? null : t; redo(); } }, t === "Our checks" ? `Our checks · ${base.filter(chk).length}` : t))));
-    if (!list.length) {
-      root.append(E("div", { class: "r4p-card r4p-empty" }, E("b", { text: cs.stage === "internal" ? "Nothing waits for you in Internal review." : "Nothing here right now." }),
-        E("span", { text: nw("Pieces show up here as soon as they are uploaded.") }),
-        cs.stage !== "all" ? E("button", { type: "button", class: "r4p-btn r4p-sm", onclick: () => { Object.assign(cs, { stage: "all", type: null }); redo(); } }, "Show every stage") : null));
+      ...types.map((t) => E("button", { type: "button", class: "r4p-fchip", "aria-pressed": String(cs.type === t), onclick: () => { cs.type = cs.type === t ? null : t; redo(); } }, t))));
+    const everyStage = () => { Object.assign(cs, { stage: "all", type: null }); redo(); };
+    if (v === "newsletters") {
+      TA.base = new Set(base.map((i) => i.id));
+      if (!nld) root.append(loadingBox("Loading the emails…"));
+      else root.append(...VW.nlView(VW.nlBuild(mails, nld, dateOf), TA, { clear: cs.stage !== "all" ? everyStage : null }));
+      if (SEL.on) root.append(selBar());
       return root;
     }
-    // rows: one stage chosen = one row per batch (newest first); every stage = one row per stage; a link = one row
+    if (!list.length) {
+      root.append(E("div", { class: "r4p-card r4p-empty" }, E("b", { text: cs.stage === "internal" && v === "all" ? "Nothing waits for you in Internal review." : "Nothing here right now." }),
+        E("span", { text: nw("Pieces show up here as soon as they are uploaded.") }),
+        cs.stage !== "all" ? E("button", { type: "button", class: "r4p-btn r4p-sm", onclick: everyStage }, "Show every stage") : null));
+      if (SEL.on) root.append(selBar());
+      return root;
+    }
+    if (v === "articles") {          // the landscape tiles, two across, soonest first; reading time, where it goes out, date, stage
+      const arts = list.slice().sort((a, b) => String(dateOf(a) || "9999").localeCompare(String(dateOf(b) || "9999")));
+      const info = artInfo(arts.map((i) => i.id)) || new Map();
+      const r = { key: "v:articles", title: "Articles", list: arts };
+      root.append(E("section", { class: "r4p-row r4tv-arow", "data-row": r.key, "aria-label": r.title },
+        E("div", { class: "r4p-rowh" }, E("b", { text: r.title }), E("small", { text: plural(arts.length, "article", "articles") })),
+        E("div", { class: "r4p-tw" }, E("div", { class: "r4p-tiles r4p-wrap r4tv-arts" }, ...arts.map((i) => tile(i, r, { article: info.get(i.id) || {} }))))));
+      if (SEL.on) root.append(selBar());
+      return root;
+    }
+    // rows: one stage chosen = one row per batch (newest first); every stage = one row per stage; a link = one row;
+    // Adverts = one row per task (the batch's name without its date)
     let rows = [];
-    if (cs.stage === "all") rows = ORDER.map((k) => ({ key: "st:" + k, title: LABEL[k], list: list.filter((i) => six(i) === k).sort(byDate) })).filter((r) => r.list.length);
+    if (v === "adverts" && cs.stage !== "link" && cs.stage !== "ids") {
+      const m = new Map(), nd = (t) => { try { return noDate(t); } catch (e) { return t; } };
+      list.forEach((i) => { const k = nd(String(i.batch || "Other").trim()); if (!m.has(k)) m.set(k, []); m.get(k).push(i); });
+      rows = [...m].map(([k, l]) => ({ key: "adv:" + k, title: k, list: l.sort(byDate), newest: l.reduce((a, i) => (String(i.created_at) > a ? String(i.created_at) : a), "") }))
+        .sort((a, b) => b.newest.localeCompare(a.newest));
+    } else if (cs.stage === "all") rows = ORDER.map((k) => ({ key: "st:" + k, title: LABEL[k], list: list.filter((i) => six(i) === k).sort(byDate) })).filter((r) => r.list.length);
     else if (cs.stage === "link" || cs.stage === "ids") rows = [{ key: cs.stage, title: cs.stage === "link" ? "From your link" : cs.idsLabel, list: list.slice().sort(byDate), lit: true }];
     else {
       const m = new Map();
@@ -427,44 +546,64 @@
       rows = [...m].map(([k, l]) => ({ key: "b:" + k, title: k, list: l.sort(byDate), newest: l.reduce((a, i) => (String(i.created_at) > a ? String(i.created_at) : a), "") }))
         .sort((a, b) => b.newest.localeCompare(a.newest));
     }
+    // All: an email series is one tile, where its first email sits; a single email keeps its own tile (and its tick and menu)
+    const built = v === "all" && mails.length ? VW.nlBuild(mails, nld, dateOf) : null, seen = new Set();
+    const entries = (l) => (!built ? l.map((i) => ({ i })) : l.flatMap((i) => {
+      if (vcls(i) !== "email") return [{ i }];
+      const ch = built.chainOf.get(i.id);
+      if (ch) { if (seen.has(ch.id)) return []; seen.add(ch.id); return [{ chain: ch }]; }
+      return [{ i, single: built.singleOf.get(i.id) }];
+    }));
     rows.forEach((r) => {
+      const en = entries(r.list); if (!en.length) return;
       const sec = E("section", { class: "r4p-row" + (r.lit ? " r4p-lit" : ""), "data-row": r.key, "aria-label": r.title });
       if (r.lit) sec.append(E("div", { class: "r4p-lith" }, E("span", { class: "r4p-chip r4p-c-lime", text: cs.stage === "link" ? "From your review link" : "From Home" }),
         E("span", { class: "r4p-lits", text: plural(r.list.length, "piece", "pieces") }),
         E("button", { type: "button", class: "r4p-btn r4p-dark r4p-sm", onclick: () => open(r.list[0].id, { run: r.list.map((i) => i.id), row: r.title }) }, r.list.length > 1 ? `Go through all ${r.list.length}, one after another ›` : "Open it ›")));
       if (!r.lit) sec.append(E("div", { class: "r4p-rowh" }, E("b", { text: r.title }), E("small", { text: plural(r.list.length, "piece", "pieces") })));
-      sec.append(E("div", { class: "r4p-tw" }, E("div", { class: "r4p-tiles r4p-wrap" }, ...r.list.map((i) => tile(i, r)))));
+      sec.append(E("div", { class: "r4p-tw" }, E("div", { class: "r4p-tiles r4p-wrap" }, ...en.map((e) => (e.chain ? chainTileT(e.chain) : tile(e.i, r, e.single ? { single: e.single } : (vcls(e.i) === "email" ? { single: { p: e.i } } : v === "adverts" ? { duo: true } : null)))))));
       root.append(sec);
     });
     if (SEL.on) root.append(selBar());
     return root;
   }
-  function tile(i, r) {
+  function tile(i, r, o) {
+    o = o || {};
     const s = cs6(i), t = typeOfW(i), art = t === "Article", gone = !!i.dropped_at;
     const m = (i.media || [])[0], tall = /story|reel/i.test(i.kind || "") || !!(m && m.width && m.height && m.height / m.width >= 1.6);
-    const w = art ? 336 : tall ? 150 : 168, hgt = art ? 210 : tall ? 267 : 210;
+    // [1 Dec 2026] Content's views: an email shows its inbox line (o.single), an advert in Adverts both its sizes (o.duo)
+    const sz = o.duo && !art ? R4P.vw.sizesOf(i.media) : null;
+    let w = art ? 336 : tall ? 150 : 168, hgt = art ? 210 : tall ? 267 : 210;
+    if (o.single) { w = 168; hgt = 210; }
     let src = null; try { src = i.thumb ? mediaUrl(i.thumb) : null; } catch (e) {}
-    const thumb = E("div", { class: "thumb r4tv-art" + (art ? " wart" : "") });      // its size is the button's (an inline size here would follow it into the grown copy)
-    if (src) thumb.append(E("img", { src, alt: "", loading: "lazy", decoding: "async", draggable: "false" }));
-    else thumb.append(E("span", { class: "r4tv-artw", text: nw(short(i.title)) }));
-    if (art && src) thumb.append(E("span", { class: "r4tv-shade", "aria-hidden": "true" }), E("span", { class: "r4tv-atl", "aria-hidden": "true", text: nw(short(i.title)) }));
-    if (m && m.type === "video") thumb.append(E("span", { class: "r4tv-play", "aria-hidden": "true", html: '<svg viewBox="0 0 24 24"><path d="M9 7v10l8-5z"/></svg>' }));
+    let thumb;
+    if (o.single) { thumb = R4P.vw.nlFace(Object.assign({ p: i }, o.single), TA, false); thumb.classList.add("r4tv-nlface"); thumb.removeAttribute("style"); }
+    else if (sz) { thumb = R4P.vw.duoArt(i, sz, 210); w = parseInt(thumb.style.width, 10) || 290; thumb.removeAttribute("style"); thumb.classList.add("r4tv-duo"); }
+    else {
+      thumb = E("div", { class: "thumb r4tv-art" + (art ? " wart" : "") });      // its size is the button's (an inline size here would follow it into the grown copy)
+      if (src) thumb.append(E("img", { src, alt: "", loading: "lazy", decoding: "async", draggable: "false" }));
+      else thumb.append(E("span", { class: "r4tv-artw", text: nw(short(i.title)) }));
+      if (art && src) thumb.append(E("span", { class: "r4tv-shade", "aria-hidden": "true" }), E("span", { class: "r4tv-atl", "aria-hidden": "true", text: nw(short(i.title)) }));
+      if (m && m.type === "video") thumb.append(E("span", { class: "r4tv-play", "aria-hidden": "true", html: '<svg viewBox="0 0 24 24"><path d="M9 7v10l8-5z"/></svg>' }));
+    }
     const n = (i.media || []).length;
-    const bits = [dateOf(i) ? dayLabel(dateOf(i)) : null].filter(Boolean);
+    const bits = o.article ? [R4P.vw.readWords(R4P.vw.readMins(o.article.caption)), R4P.vw.whereWords(o.article.platforms), dateOf(i) ? dayLabel(dateOf(i)) : null].filter(Boolean)
+      : [dateOf(i) ? dayLabel(dateOf(i)) : null].filter(Boolean);
     const lab = `${t}: ${short(i.title) || t}. ${LABEL[s]}`;
     const ticked = SEL.on && SEL.ids.has(i.id);
     const pic = E("button", { type: "button", class: "r4tv-pic", style: `width:${w}px;height:${hgt}px`, "aria-label": (SEL.on ? (ticked ? "Untick " : "Tick ") : "Open ") + lab,
       ...(SEL.on ? { "aria-pressed": String(ticked) } : {}),
       onclick: () => { if (SEL.on) return selToggle(i.id); open(i.id, { run: r.list.map((x) => x.id), row: r.title }); } },
       thumb,
-      n > 1 && !art ? E("span", { class: "r4tv-n", text: "1/" + n }) : null,
+      n > 1 && !art && !o.single && !sz ? E("span", { class: "r4tv-n", text: "1/" + n }) : null,
       SEL.on ? E("span", { class: "r4tv-tick" + (ticked ? " on" : ""), "aria-hidden": "true", html: ticked ? '<svg viewBox="0 0 16 16"><path d="m3.5 8.4 3 3 6-6.4"/></svg>' : "" }) : null);
-    return E("div", { class: (ticked ? "r4tv-on " : "") + (SEL.on ? "r4tv-picking " : "") + "wt st-" + (({ internal: "need", client: "cli", wip: "wip", approved: "ok", scheduled: "sched", published: "pub", dropped: "gone" })[s] || "need") + " r4tv-t" + (art ? " r4tv-wide" : "") + (gone ? " gone" : ""),
+    return E("div", { class: (ticked ? "r4tv-on " : "") + (SEL.on ? "r4tv-picking " : "") + "wt st-" + (({ internal: "need", client: "cli", wip: "wip", approved: "ok", scheduled: "sched", published: "pub", dropped: "gone" })[s] || "need") + " r4tv-t" + (art ? " r4tv-wide" : "") + (gone ? " gone" : "")
+        + (o.article ? " r4tv-artc" : "") + (o.single ? " r4tv-mail" : "") + (sz ? " r4tv-duot" : ""),
       "data-id": i.id, title: [i.title, LABEL[s] + (i.noclient ? " (skipped the client)" : ""), chk(i) ? "our own check" : null].filter(Boolean).join("\n"),
       oncontextmenu: (e) => { e.preventDefault(); if (SEL.on) return; try { workMenu(i, e.currentTarget); } catch (x) {} } },
       // Lee, 26 Nov 2026: the stage label sits to the right of the post type, off the picture; it wraps under the type when
       // the line is too long for the tile
-      pic, E("span", { class: "r4p-meta r4tv-meta", style: `max-width:${w}px` }, E("span", { class: "r4tv-mt" }, E("b", { text: t }), bits.length ? " · " + bits.join(" · ") : ""),
+      pic, E("span", { class: "r4p-meta r4tv-meta", style: o.article ? null : `max-width:${w}px` }, E("span", { class: "r4tv-mt" }, o.article && bits.length ? null : E("b", { text: t }), bits.length ? (o.article ? "" : " · ") + bits.join(" · ") : ""),
         E("span", { class: "r4p-chip r4p-c-" + CHIP[s] + " r4tv-mchip", text: LABEL[s] })));
   }
   const cs6 = (i) => (i.dropped_at ? "dropped" : six(i));
@@ -632,6 +771,8 @@
     const i = byId(id); if (!i) return false;
     try { if (window.R4T) R4T.close(); } catch (e) {}
     let run = o.run;
+    // [1 Dec 2026] an email in a series: Previous / Next go along the series, in order ("2 of 3 · Welcome emails")
+    try { const ch = isMail(i) && window.R4EM ? R4EM.run(id, (x) => !!byId(x)) : null; if (ch) { run = ch.ids; o.row = ch.title; } } catch (e) {}
     if (!run || !run.includes(id)) {
       const t = document.querySelector('#work .wt[data-id="' + id + '"]'), sec = t && t.closest(".r4p-row");
       run = sec ? [...sec.querySelectorAll(".wt[data-id]")].map((x) => x.dataset.id) : [id];
@@ -776,6 +917,22 @@
           null),      // Lee, 26 Nov: no "Team only" label (before a piece goes to the client it is ours anyway); the stored flag still allows only "Approve"
         E("h2", { class: "r4c-title", id: "r4tv-title", text: i.title })),
       E("div", { class: "r4c-hr" }, ...(nav ? [nav] : []), E("button", { type: "button", class: "r4c-x", "aria-label": "Close", title: "Close", onclick: () => closeCard() }, ic(SVG.close))));
+    // [1 Dec 2026] an email: the inbox line, the Computer / Phone switch and the whole email (R4EM, r4_pages.js); pins as below
+    if (isMail(i) && window.R4EM) {
+      const r = R4EM.block({ id: i.id, title: i.title, media, slide: c.slide, has: (x) => !!byId(x),
+        setSlide: (k2, redraw) => { c.slide = Math.max(0, k2); if (redraw) drawCard(); },
+        pins: (bx, mm) => { if (window.R4PIN) R4PIN.attach(bx, { pins: pinsOf(i, mm), placeholder: "Write your comment on this spot", onPost: canAct() && !i.dropped_at ? (x, y, t2) => pinSave(i, mm, x, y, t2) : null }); },
+        redraw: () => { if (TV.card && TV.card.id === i.id) { const ch = R4EM.run(i.id, (x) => !!byId(x)); if (ch && TV.card.row !== ch.title) { TV.card.run = ch.ids; TV.card.row = ch.title; } drawCard(); } } });
+      const hint = E("p", { class: "r4pin-hint", text: "Click the spot you want to pin a comment on. Press Esc to stop." }); hint.hidden = !(window.R4PIN && R4PIN.on());
+      const art = E("div", { class: "r4c-art r4em-art" }, r.el, hint);
+      const col = E("div", { class: "r4c-col" }, decisionBox(i), captionBox(i), commentBox(i), toolsBox(i), pinsBox(i, r.m), c.info ? infoBox(i) : null, detailsBox(i));
+      const flash = c.flash ? E("div", { class: "r4c-flash", role: "status" }, ic(SVG.check, "r4c-tick"), E("p", {}, E("b", { text: c.flash }))) : null;
+      const keepY = card.querySelector(".r4c-col")?.scrollTop || 0;
+      card.replaceChildren(head, E("div", { class: "r4c-body" }, flash, E("div", { class: "r4c-split" }, art, col)));
+      if (keepY) { const cc = card.querySelector(".r4c-col"); if (cc) cc.scrollTop = keepY; }
+      if (TV.ro) { TV.ro.disconnect(); TV.ro = null; }
+      return;
+    }
     // the artwork
     const art = E("div", { class: "r4c-art" });
     const n = media.length, sl = Math.max(0, Math.min(c.slide, n - 1)), m = media[sl];
