@@ -207,9 +207,9 @@
   const UPLOAD_ERR = { too_big: "This file is over 500 MB. Please ask us for another way to send it.", file_type: "We can't take this kind of file.",
     too_many: "Too many files sent today. Please try again tomorrow.", empty: "This file is empty.", not_allowed: LOCKED, name: NAME_FIRST };
 
-  async function sendFiles(ctx, files, list, jobId, after) {
+  async function sendFiles(ctx, files, list, jobId, after, team) {
     const h = ctx.h;
-    const link = await writeArgs(ctx, true);
+    const link = team ? {} : await writeArgs(ctx, true);      // team (setup_40): a signed-in editor attaching to a task
     for (const f of files) {
       const bar = h("i", { class: "dc-prog" });
       const st = h("span", { class: "dc-st", text: "Waiting" });
@@ -217,14 +217,16 @@
       list.prepend(row);
       if (!link) { row.classList.add("dc-bad"); st.textContent = NAME_FIRST; continue; }
       try {
-        const slot = await ctx.rpc("start_upload", Object.assign({ p_client_code: ctx.code, p_file_name: f.name, p_size: f.size, p_job: jobId || null }, link));
+        const slot = team ? await ctx.rpc("task_upload_start_team", { p_client_code: ctx.code, p_job: jobId, p_file_name: f.name, p_size: f.size })
+          : await ctx.rpc("start_upload", Object.assign({ p_client_code: ctx.code, p_file_name: f.name, p_size: f.size, p_job: jobId || null }, link));
         if (!slot || slot.error) { row.classList.add("dc-bad"); st.textContent = UPLOAD_ERR[slot && slot.error] || "This file didn't go. Please try again."; continue; }
         st.textContent = "Sending";
         await putFile(ctx, slot, f, (p) => { bar.style.width = Math.round(p * 100) + "%"; st.textContent = `Sending ${Math.round(p * 100)}%`; });
         bar.style.width = "100%";
-        const fin = await ctx.rpc("finish_upload", { p_token: ctx.token || null, p_client_code: ctx.code, p_upload: slot.upload_id });
+        const fin = team ? await ctx.rpc("task_upload_finish_team", { p_upload: slot.upload_id })
+          : await ctx.rpc("finish_upload", { p_token: ctx.token || null, p_client_code: ctx.code, p_upload: slot.upload_id });
         if (fin && fin.error) throw new Error(fin.error);
-        row.classList.add("dc-done"); st.replaceChildren(icon(ctx, "ok"), " Sent to M7Alpha");
+        row.classList.add("dc-done"); st.replaceChildren(icon(ctx, "ok"), team ? " Attached" : " Sent to M7Alpha");
       } catch (e) {
         row.classList.add("dc-bad"); st.textContent = "Didn't go. Please try again.";
       }
@@ -237,7 +239,7 @@
     const h = ctx.h;
     const input = h("input", { type: "file", multiple: true, class: "dc-hide", tabindex: "-1", "aria-hidden": "true" });
     const list = h("ul", { class: "dc-ups" });
-    const go = (files) => { files = Array.from(files || []); if (files.length) sendFiles(ctx, files, list, opts.jobId, opts.after); input.value = ""; };
+    const go = (files) => { files = Array.from(files || []); if (files.length) sendFiles(ctx, files, list, opts.jobId, opts.after, !!opts.team); input.value = ""; };
     input.addEventListener("change", () => go(input.files));
     const btn = h("button", { class: "dc-btn " + (opts.small ? "dc-ghost dc-sm" : "dc-main"), type: "button", onclick: () => input.click() },
       icon(ctx, "up"), opts.label || "Choose files");
@@ -787,8 +789,11 @@
 
   // ---------- the attach button builder 1's task card asks for ----------
   function dropButton(ctx, opts) {
-    if (!ctx || ctx.team || !(ctx.token || ctx.code)) return null;    // personal or shared link (setup_27)
-    return dropZone(ctx, { small: true, jobId: opts && opts.jobId, label: "Attach files", after: opts && opts.after });
+    opts = opts || {};
+    // our side (setup_40): only with opts.team and a task, and only when the Tasks page asks for it
+    if (ctx && ctx.team) return opts.team && opts.jobId ? dropZone(ctx, { small: !opts.big, jobId: opts.jobId, label: opts.label || "Attach files", after: opts.after, team: true }) : null;
+    if (!ctx || !(ctx.token || ctx.code)) return null;    // personal or shared link (setup_27)
+    return dropZone(ctx, { small: !opts.big, jobId: opts.jobId, label: opts.label || "Attach files", after: opts.after });
   }
 
   window.M7Docs = { dropButton, openReader: (doc, ctx) => reader(doc, ctx) };

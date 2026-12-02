@@ -8,7 +8,7 @@
   "use strict";
   if (window.R4DL) return;
   const ICON = '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>';
-  const slug = (t) => String(t || "").normalize("NFKD").replace(/[̀-ͯ]/g, "").replace(/[^A-Za-z0-9]+/g, " ").trim().replace(/\s+/g, " ").slice(0, 80) || "Client Studio";
+  const slug = (t) => String(t || "").normalize("NFKD").replace(/[̀-ͯ]/g, "").replace(/[^A-Za-z0-9]+/g, " ").trim().replace(/\s+/g, " ").slice(0, 80) || "Studio";
   function srcOf(el) { return el ? (el.currentSrc || el.src || "") : ""; }
   function extOf(src) { const m = /\.([a-z0-9]{2,5})(?:$|[?#])/i.exec(String(src).split("?")[0]); return m ? m[1].toLowerCase() : "jpg"; }
   function url(src, name) {
@@ -45,7 +45,7 @@
   }
   function fileUrl(path) { return typeof mediaUrl === "function" ? mediaUrl(path) : path; }
   function downloadAll(it, btn) {
-    const title = slug(it.title || "Client Studio");
+    const title = slug(it.title || "Studio");
     const files = (it.media || []).filter((m) => m && m.path && m.type !== "text");
     btn.classList.add("busy");
     files.forEach((m, n) => setTimeout(() => {

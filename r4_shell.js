@@ -313,8 +313,11 @@
     try { if (typeof r3TasksOn === "function" && !r3TasksOn()) return 0; } catch (e) { return 0; }
     st.tasksLoading = true;
     try {
-      PCTX.rpc("studio_tasks", { p_token: (typeof UTOKEN !== "undefined" && UTOKEN) || null, p_client_code: S.code }).then((r) => {
-        st.tasksN = ((r && r.tasks) || []).filter((t) => !t.done && t.for_client).length; st.tasksLoading = false;
+      // [2 Dec 2026, Tasks round 2] the Tasks page's own count (window.M7Tasks.menuCount) shares its read, and as the team
+      // counts the tasks with us; without panel_tasks.js, the read as before
+      (window.M7Tasks && typeof M7Tasks.menuCount === "function" ? M7Tasks.menuCount(PCTX).then((n) => ({ n }))
+        : PCTX.rpc("studio_tasks", { p_token: (typeof UTOKEN !== "undefined" && UTOKEN) || null, p_client_code: S.code })).then((r) => {
+        st.tasksN = r && r.n != null ? r.n : ((r && r.tasks) || []).filter((t) => !t.done && t.for_client).length; st.tasksLoading = false;
         if (st.tasksN && on()) { try { renderSideNav(); } catch (e) {} }
       }).catch(() => { st.tasksN = 0; st.tasksLoading = false; });
     } catch (e) { st.tasksN = 0; st.tasksLoading = false; }
@@ -349,7 +352,7 @@
     nav.classList.add("r4-menu");
     const kids = [];
     kids.push(el("div", { class: "r4-logo" }, el("img", { src: "assets/studio-icon-dark-180.png", alt: "", width: "34", height: "34" }),
-      el("div", {}, el("b", { text: "Client Studio" }), el("span", { text: "by M7Alpha" }))));
+      el("div", {}, el("b", { text: "Studio" }), el("span", { text: "by M7Alpha" }))));      // [round 6, Lee 2 Dec 2026] "Client Studio" is now "Studio"
     kids.push(clientBox());
     const list = el("div", { class: "r4-nav", role: "list" });
     const pick = (p) => st.page === p && S.story < 0;

@@ -122,7 +122,9 @@
   const dateOf = (i) => (i.scheduled_for || i.post_date || "").slice(0, 10) || null;
   const PROMO = { organic: "Timeline post", promotional: "Advert", advert: "Advert", ad: "Advert", both: "Timeline post and advert" };
 
-  const TV = { page: null, cs: { stage: "internal", type: null, link: null, ids: null, idsLabel: "" }, card: null, loading: null, started: false, linkDone: false,
+  // [2 Dec 2026] &stage=client (and the other stages) opens Content at that stage: the Internal workspace's links use it
+  const URL_STAGE = (() => { const s = new URLSearchParams(location.search).get("stage"); return ["internal", "client", "wip", "approved", "scheduled", "published", "all"].includes(s) ? s : "internal"; })();
+  const TV = { page: null, cs: { stage: URL_STAGE, type: null, link: null, ids: null, idsLabel: "" }, card: null, loading: null, started: false, linkDone: false,
     pend: (() => { const p = new URLSearchParams(location.search).get("page"); return p && /^(library|reports|tasks|leads|brand|docs|documents)$/i.test(p) ? p : null; })() };
   function load(force) {
     if (!force && loaded()) return Promise.resolve();
@@ -165,6 +167,7 @@
   const baseR3Go = r3Go;
   r3Go = function (page) {
     if (!teamOn()) return baseR3Go.apply(this, arguments);
+    if (wsOn()) return wsShow();          // [2 Dec 2026] the Internal workspace draws its own pages (its Tasks too)
     if (page === "lib" || page === "review") return R4.go("content");
     if (page === "dash") return R4.go("home");
     const tab = R3TAB[page]; if (tab) return tabTo(tab);
@@ -172,6 +175,7 @@
   };
   const baseGo = R4.go;
   R4.go = function (page, opts) {
+    if (wsOn() && page !== "calendar") page = "home";          // [2 Dec 2026] Internal has no Content: its pages are drawn by wsRender
     if (teamOn() && (page === "home" || page === "content" || page === "calendar")) {
       try { S.tab = page === "content" ? "work" : "review"; sess.set("m7r-tab", S.tab); S.panel = null; } catch (e) {}
     }
@@ -187,12 +191,21 @@
   const baseRA = renderApp;
   renderApp = function () {
     if (!teamOn()) {
+      document.body.classList.remove("r4ws");          // [2 Dec 2026] the Internal workspace is ours only (not our Client view, not a phone)
       try { if (S.data) TV.shellRan = true; } catch (e) {}
       if (TV.started) { TV.started = false; closeCard(); document.body.classList.remove("r4tv"); }
       return baseRA.apply(this, arguments);
     }
     if (!TV.started) start();
     document.body.classList.add("r4tv");
+    document.body.classList.toggle("r4ws", wsOn());
+    wsRemember();
+    if (wsOn()) {          // [2 Dec 2026] the Internal workspace: the shell holds Home (or Calendar); wsRender draws the page the address names
+      TV.pend = null;
+      try { S.tab = "review"; S.panel = null; S.lib = false; if (S.r3page === "reports") S.r3page = "r4"; } catch (e) {}
+      if (R4.page !== "home" && R4.page !== "calendar") R4.page = "home";
+      return baseRA.apply(this, arguments);
+    }
     if (TV.pend) {          // a shared address with &page=tasks…
       const pg = TV.pend.toLowerCase(); TV.pend = null;
       if (!TV.shellRan) return baseRA.apply(this, arguments);      // the shell has not used it yet: it hands it to r3Go (above)
@@ -255,6 +268,7 @@
   R4P.render = function (page, el, opts) {
     if (!teamOn()) return baseRender.apply(this, arguments);
     el = el || document.getElementById("app"); if (!el) return;
+    if (wsOn()) return wsRender(el, opts || {});          // [2 Dec 2026] the Internal workspace
     TV.page = page;
     if (page !== "content") { try { R4P.vw.setUrlView(null); } catch (e) {} }          // [1 Dec 2026] &view= belongs to Content only
     // the remembered tab follows the page shown, however it was reached (address, menu, Back, a review link, a reload):
@@ -387,8 +401,20 @@
         forUs.hidden = false;
       });
     } catch (e) {}
+    // [2 Dec 2026, round 3] "Waiting on your yes" for this client (our view only): what waits only on Lee's final yes, from
+    // window.M7Yes (panel_tasks.js). Nothing shows when there is none, or the database doesn't have it yet.
+    const yesBlock = E("div", { class: "r4p-yesblock", "data-tk": "yes", hidden: true });
+    try {
+      const M = window.M7Yes;
+      if (M && typeof M.list === "function") M.list({ client: S.code }).then((list) => {
+        if (!Array.isArray(list) || !list.length || !yesBlock.isConnected) return;
+        yesBlock.replaceChildren(E("div", { class: "r4p-sec" }, E("span", { text: "Waiting on your yes" }), E("em", { text: "Only the team sees this" })),
+          E("div", { class: "r4p-card r4ws-box tk-yeslist", role: "list" }, ...list.map((y) => M.row(y, { after: () => redraw() }))));
+        yesBlock.hidden = false;
+      }, () => {});
+    } catch (e) {}
     root.append(top, E("div", { class: "r4p-grid" },
-      E("div", { class: "r4p-main" }, hero, ...(rest.length ? [E("div", { class: "r4p-sec" }, E("span", { text: "Also waiting for you" })), ...rest] : []), forUs),
+      E("div", { class: "r4p-main" }, yesBlock, hero, ...(rest.length ? [E("div", { class: "r4p-sec" }, E("span", { text: "Also waiting for you" })), ...rest] : []), forUs),
       E("div", { class: "r4p-side" }, kpis, stages, coming)));
     return root;
   }
@@ -1144,6 +1170,566 @@
     else if (e.key === "ArrowLeft") { if (TV.card.slide > 0) { TV.card.slide--; drawCard(); } }
   }, true);
 
+  // ---------- [2 Dec 2026] the Internal workspace ----------
+  // Lee, 2 Dec 2026: "We are splitting 'M7Alpha' to two, one that treats 'M7Alpha' as a distinct client, with its own
+  // marketing, and one we will name 'Internal' ... where all the tasks for clients can be seen together in one page ... The
+  // live sessions dashboard will become a page in this 'internal view'. Its homepage will give me daily overview of tasks
+  // that are in progress across clients ... It will not have a distinct 'content page'."
+  // - Signed-in editors only, on a laptop: wsOn() needs our team view (teamOn: the board's sign-in, an editor, not our
+  //   Client view, 901 px and wider). On a client link, in our Client view or on a phone, ?ws=internal is ignored.
+  // - Reached from the client switcher ("Internal", at the top under "M7Alpha team") or the address ?ws=internal, with
+  //   &page=tasks | sessions | calendar | home. The page still loads one client underneath (the shell needs one); the
+  //   workspace never shows it. The last workspace used is kept in this browser ("m7r-ws", and "m7r-ws-c" the client
+  //   loaded underneath), so a bare address on the board opens Internal again.
+  // - Menu: Home, Tasks, Calendar, Sessions. Data: window.M7Tasks.overview() (Home, Calendar), M7Tasks.renderAll(el, ctx)
+  //   (Tasks), M7Tasks.openTask(id); each missing or failing part says "This arrives with the next update".
+  const WSQ = new URLSearchParams(location.search);
+  const WS = { want: WSQ.get("ws") === "internal", ovP: null, ovAt: 0, cal: null, remembered: false };
+  function wsOn() { return !!WS.want && teamOn(); }
+  const wsPage = () => { const p = String(new URLSearchParams(location.search).get("page") || "").toLowerCase(); return ["tasks", "sessions", "calendar"].includes(p) ? p : "home"; };
+  const wsStore = (k, v) => { try { if (v === undefined) return store.get(k); store.set(k, v); } catch (e) { return null; } };
+  function wsRemember() {          // the last workspace used, once per page load, only for our own team view
+    if (WS.remembered) return; WS.remembered = true;
+    wsStore("m7r-ws", wsOn() ? "internal" : "client");
+    if (wsOn()) { try { wsStore("m7r-ws-c", S.code); } catch (e) {} }
+  }
+  // a bare address on the board (no client) opens the workspace used last; ?ws=internal with no client loads one underneath
+  try {
+    if (!WSQ.get("c") && !WSQ.get("u") && !WSQ.get("in") && !location.hash.slice(1)) {
+      const wantWs = WS.want || (ON_BOARD && wsStore("m7r-ws") === "internal"), lastC = wsStore("m7r-ws-c");
+      if (wantWs && lastC) location.replace("?c=" + encodeURIComponent(lastC) + "&ws=internal" + (WSQ.get("page") ? "&page=" + encodeURIComponent(WSQ.get("page")) : ""));
+      else if (wantWs) {
+        WS.want = true;
+        const baseTB = renderTeamBar;
+        renderTeamBar = function () {
+          try { if (!S.code && TEAM.on && !TEAM.client && (TEAM.clients || []).length) {
+            const c = TEAM.clients.find((x) => /m7alpha/i.test(x.name || "")) || TEAM.clients[0];
+            location.replace("?c=" + encodeURIComponent(c.link_code) + "&ws=internal" + (WSQ.get("page") ? "&page=" + encodeURIComponent(WSQ.get("page")) : "")); return; } } catch (e) {}
+          return baseTB.apply(this, arguments);
+        };
+      }
+    }
+  } catch (e) { console.warn("R4-ws start", e); }
+  function wsEnter() { wsStore("m7r-ws", "internal"); try { wsStore("m7r-ws-c", S.code); wsStore("m7r-ws-back", { search: location.search, name: String(S.data.client.name || "") }); } catch (e) {} location.search = "?c=" + encodeURIComponent(S.code) + "&ws=internal"; }
+  function wsLeave(code) { wsStore("m7r-ws", "client"); wsStore("m7r-ws-back", null); location.search = "?c=" + encodeURIComponent(code); }
+  function wsOpenClient(code, stage) { if (!code) return; wsStore("m7r-ws", "client"); wsStore("m7r-ws-back", null); location.search = "?c=" + encodeURIComponent(code) + "&page=content" + (stage && stage !== "internal" ? "&stage=" + stage : ""); }
+  function wsGo(pg) {          // the workspace's own menu
+    try { R4.setUrl({ page: pg === "home" ? null : pg, row: null, open: null }, "push"); } catch (e) {}
+    wsShow();
+    try { window.scrollTo(0, 0); } catch (e) {}
+  }
+  function wsShow() {
+    try { R4.page = wsPage() === "calendar" ? "calendar" : "home"; } catch (e) {}
+    const app = document.getElementById("app"); if (app) R4P.render(R4.page || "home", app, {});
+    try { renderSideNav(); } catch (e) {}
+  }
+  // the client switcher (index.html's teamBrandMenu): "Internal" at the very top under "M7Alpha team"; in the workspace no
+  // client is marked as current, and each client opens its own studio
+  try {
+    const baseTBM = teamBrandMenu;
+    teamBrandMenu = function (e) {
+      const had = !!document.getElementById("brandmenu");
+      const out = baseTBM.apply(this, arguments);
+      if (had || !teamOn() && !wsOn()) return out;
+      try {
+        const m = document.getElementById("brandmenu"); if (!m) return out;
+        const tick = (() => { try { return TICK; } catch (x) { return ""; } })();
+        const here = wsOn();
+        const a = E("a", { role: "menuitem", class: "r4ws-mi", href: "?c=" + encodeURIComponent(S.code) + "&ws=internal", "aria-current": here ? "page" : null,
+          onclick: (ev) => { ev.preventDefault(); if (here) brandMenuClose(); else wsEnter(); } },
+          E("span", { class: "tm-n" }, E("span", { text: "Internal" }), E("small", { text: "Every client's tasks, the sessions and today" })), here ? E("i", { html: tick }) : null);
+        m.prepend(E("div", { class: "lab", text: "M7Alpha team" }), a, E("div", { class: "r4ws-mlsep", "aria-hidden": "true" }));
+        if (here) m.querySelectorAll(".tm-list a").forEach((x) => {
+          const code = new URLSearchParams(String(x.getAttribute("href") || "").replace(/^\?/, "")).get("c");
+          const y = x.cloneNode(true); y.removeAttribute("aria-current"); y.querySelector(":scope > i")?.remove();
+          y.addEventListener("click", (ev) => { ev.preventDefault(); if (code) wsLeave(code); });
+          x.replaceWith(y);
+        });
+        if (here) a.focus();
+      } catch (er) { console.warn("R4-ws switcher", er); }
+      return out;
+    };
+  } catch (e) {}
+
+  // what M7Tasks gives (the Tasks part, panel_tasks.js), read at most once a minute; anything missing or failing is null
+  function wsOverview(force) {
+    const M = window.M7Tasks;
+    if (!M || typeof M.overview !== "function") return Promise.resolve(null);
+    if (!force && WS.ovP && Date.now() - WS.ovAt < 60000) return WS.ovP;
+    WS.ovAt = Date.now();
+    WS.ovP = Promise.resolve().then(() => M.overview()).then((d) => {
+      if (!d || typeof d !== "object") return null;
+      // [setup_40] which client code is the "Internal" row (our own tasks): the overview's clients say so ("internal")
+      try { WS.ours = new Set(wsArr(d.clients).filter((c) => c && c.internal === true && c.code).map((c) => c.code)); } catch (e) {}
+      return d;
+    }, () => null);
+    return WS.ovP;
+  }
+  function wsOpenTask(id) { try { if (window.M7Tasks && typeof M7Tasks.openTask === "function") return M7Tasks.openTask(id); } catch (e) { console.warn("R4-ws task", e); } wsGo("tasks"); }
+  function wsCtx() {          // what the panels get (index.html's PCTX), with no client: the all-clients sheet
+    let base = {}; try { base = PCTX; } catch (e) {}
+    try { return Object.create(base, { code: { get: () => null }, clientName: { get: () => "" }, internal: { value: true }, allClients: { value: true } }); } catch (e) { return base; }
+  }
+  const wsArr = (x) => (Array.isArray(x) ? x : []);
+  const wsN = (x) => (isFinite(+x) && +x > 0 ? Math.round(+x) : 0);
+  const wsMin = (m) => { m = wsN(m); if (!m) return "0m"; const h = Math.floor(m / 60), r = m % 60; return h ? (r ? `${h}h ${r}m` : `${h}h`) : `${r}m`; };
+  const wsSince = (iso) => {
+    if (!iso) return ""; const d = new Date(iso); if (isNaN(d)) return "";
+    return iso2(d) === iso2(new Date()) ? "since " + d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }) : "since " + dayLabel(iso2(d));
+  };
+  const iso2 = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  const WSC = ["#2B6C73", "#4A5A78", "#5E8F2C", "#B8574A", "#7A5AA8", "#A8742A", "#3D7CC9", "#C2621A"];
+  const wsColour = (k) => { let s = 0; for (const c of String(k || "")) s = (s * 31 + c.charCodeAt(0)) >>> 0; return WSC[s % WSC.length]; };
+  const wsCalm = (t) => E("div", { class: "r4p-card r4ws-calm" }, E("span", { text: t }));
+  const wsSec = (title, note) => E("div", { class: "r4p-sec" }, E("span", { text: title }), note ? E("em", { text: note }) : null);
+  // Home, built around three questions (Lee's refinement, 2 Dec 2026: the old sheet's seven lists, merged now that it is our
+  // own system): what needs me, what is moving, what is stuck; then a slim "Today" strip and every client at a glance
+  // [setup_40] a task's client as Home and the Calendar name it: a task on the "Internal" row is "M7Alpha team"; an
+  // internal task of a real client keeps that client's name (t.internal only means the client doesn't see it)
+  const wsOurs = (code) => { if (!code) return false; try { if (TEAM.internal && TEAM.internal.link_code === code) return true; } catch (e) {} return !!(WS.ours && WS.ours.has(code)); };
+  const wsCl = (t) => (wsOurs(t.client_code) ? "M7Alpha team" : t.client_name || (t.internal ? "M7Alpha team" : "No client"));
+  const wsDayN = (iso) => { if (!iso) return null; const d = new Date(String(iso).slice(0, 10) + "T12:00:00"); if (isNaN(d)) return null; return Math.round((d - new Date(iso2(new Date()) + "T12:00:00")) / 864e5); };
+  const wsAge = (iso) => { if (!iso) return null; const d = new Date(iso); if (isNaN(d)) return null; return Math.max(0, Math.floor((Date.now() - d.getTime()) / 864e5)); };
+  const wsMine = (t) => { const me = String(TEAM.me || "").trim().toLowerCase(), a = String(t.assignee || "").trim().toLowerCase(); return !!me && !!a && (a === me || a.split(/\s+/)[0] === me); };
+  const wsDays = (n) => (n === 1 ? "1 day" : `${n} days`);
+  // a marker: the words and their colour ("chg" red, "wait" amber, "plan" plain, "pub" green)
+  const wsMark = (text, tone) => E("span", { class: "r4p-chip r4p-c-" + tone + " r4ws-mark", text });
+  function wsDueMark(t) {
+    const n = wsDayN(t.due_on); if (n == null) return null;
+    if (n < 0) return wsMark(-n === 1 ? "1 day late" : `${-n} days late`, "chg");
+    if (n === 0) return wsMark("Today", "wait");
+    return wsMark(n < 7 ? WD[new Date(String(t.due_on).slice(0, 10) + "T12:00:00").getDay()] : dayLabel(String(t.due_on).slice(0, 10)), "plan");
+  }
+  const wsWaitMark = (days) => (days == null ? null : wsMark(wsDays(days), days >= 10 ? "chg" : days >= 5 ? "wait" : "plan"));
+  // one row: a coloured dot for the client, what it is, small words under it, a marker, and one button
+  function wsRow(o) {
+    return E("div", { class: "r4ws-row" + (o.cls ? " " + o.cls : ""), "data-task": o.task != null ? String(o.task) : null, "data-client": o.client || null },
+      E("span", { class: "r4ws-dot", style: `background:${wsColour(o.colour)}`, "aria-hidden": "true" }),
+      E("span", { class: "r4ws-rt" }, E("b", { text: o.what }), o.sub ? E("small", { text: o.sub }) : null),
+      o.mark || null,
+      E("button", { type: "button", class: "r4p-btn r4p-sm" + (o.main ? " r4p-dark" : ""), onclick: o.act, "aria-label": o.label || o.btn + ": " + o.what }, o.btn));
+  }
+  const wsTaskRow = (t, o) => wsRow(Object.assign({ colour: t.client_code || t.client_name, what: String(t.title || "Task"), task: t.id, btn: "Open", act: () => wsOpenTask(t.id),
+    label: `Open the task: ${wsCl(t)}, ${t.title || "Task"}` }, o || {}));
+  const wsBox = (rows, cls) => E("div", { class: "r4p-card r4ws-box" + (cls ? " " + cls : "") }, ...rows);
+  const wsOneLine = (t) => E("p", { class: "r4ws-quiet", text: t });
+  // [2 Dec 2026, round 3] the piece of work a task is a step of (studio_internal_overview's work_name), named beside it
+  const wsWork = (t) => (t && t.work_name ? String(t.work_name) : "");
+  // [2 Dec 2026, round 3] "Waiting on your yes", at the very top of Home: every email, advert or post that waits only on
+  // Lee's final yes, oldest first, from the overview's waiting_yes; rows and their buttons are panel_tasks.js's M7Yes.row.
+  // null = not there yet ("This arrives with the next update."); none = one calm line.
+  function wsYesSec(list) {
+    const M = window.M7Yes;
+    const sec = E("section", { class: "r4ws-sec r4ws-yes", "aria-label": "Waiting on your yes" },
+      E("h2", { class: "r4ws-h" }, "Waiting on your yes", list && list.length ? E("em", { class: "r4ws-yesn", text: String(list.length) }) : null));
+    if (!Array.isArray(list) || !M || typeof M.row !== "function") { sec.append(wsOneLine("This arrives with the next update.")); return sec; }
+    if (!list.length) { sec.append(wsOneLine("Nothing waits on your yes. Every email, advert and post you were asked about has gone out or been dropped.")); return sec; }
+    const after = () => { WS.ovP = null; wsShow(); };
+    sec.append(E("div", { class: "r4p-card r4ws-box tk-yeslist", role: "list" }, ...list.slice().sort((a, b) => String(a.opened_at).localeCompare(String(b.opened_at))).map((y) => M.row(y, { after }))));
+    return sec;
+  }
+  // the number beside Home in the workspace's menu ("Home 2"): what waits on Lee's yes
+  function wsYesBadge(list) {
+    WS.yesN = Array.isArray(list) ? list.length : 0;
+    const b = document.querySelector('#sidenav .r4-nav .r4ws-item[data-key="home"]'); if (!b) return;
+    b.querySelector(".r4-n")?.remove();
+    if (WS.yesN) b.append(E("em", { class: "r4-n", text: String(WS.yesN), "aria-label": `${WS.yesN} waiting on your yes` }));
+  }
+  // [2 Dec 2026, round 5] "New from clients" on Internal Home (Lee: activity notes inside the workspace, not by email):
+  // client comments and ticks on tasks, newest first. Read straight from studio_events (kinds task_comment and task_done,
+  // made on a client's link: via personal or shared; our own actions have no via), the last 14 days, at most 30. A
+  // signed-in editor may read the table (setup_24's editors_all policy, checked live 2 Dec 2026); nobody else can. Read at
+  // most once a minute. null = it could not be read: the section says so in one quiet line.
+  // "New": newer than the newest update this browser showed on an earlier visit (kept in "m7r-ws-news-seen"). The mark
+  // stays for this whole visit; the newest time shown is stored for the next one. On a first visit, the last 3 days are new.
+  function wsNews(force) {
+    if (!force && WS.nwP && Date.now() - WS.nwAt < 60000) return WS.nwP;
+    WS.nwAt = Date.now();
+    WS.nwP = Promise.resolve().then(async () => {
+      if (!wsOn() || !TEAM.sb) return null;
+      const since = new Date(Date.now() - 14 * 864e5).toISOString();
+      const r = await TEAM.sb.from("studio_events").select("id,client_id,kind,ref_id,summary,via,created_at")
+        .in("kind", ["task_comment", "task_done"]).in("via", ["personal", "shared"]).gte("created_at", since)
+        .order("created_at", { ascending: false }).limit(30);
+      return r && !r.error && Array.isArray(r.data) ? r.data.filter((e) => e && e.id != null && e.created_at) : null;
+    }).catch(() => null);
+    return WS.nwP;
+  }
+  const wsWhen = (iso) => { const d = new Date(iso); if (isNaN(d)) return ""; const t = d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+    const n = wsDayN(iso2(d)); return n === 0 ? "today " + t : n === -1 ? "yesterday " + t : dayLabel(iso2(d)) + " " + t; };
+  const wsClientOf = (id) => { try { const c = (TEAM.clients || []).find((x) => x.id === id) || (TEAM.internal && TEAM.internal.id === id ? TEAM.internal : null); return c || null; } catch (e) { return null; } };
+  function wsNewsFill(sec, rows) {
+    sec.querySelector(".r4ws-newsbody")?.remove();
+    const host = E("div", { class: "r4ws-newsbody" }); sec.append(host);
+    if (!Array.isArray(rows)) { host.append(wsOneLine("Client updates could not be read just now. They will show here when they can.")); return; }
+    if (!rows.length) { host.append(wsOneLine("Nothing new from clients in the last 14 days.")); return; }
+    if (WS.newsSeen === undefined) { const s = wsStore("m7r-ws-news-seen"); WS.newsSeen = typeof s === "string" && s ? s : new Date(Date.now() - 3 * 864e5).toISOString(); }
+    const seenAt = new Date(WS.newsSeen).getTime(), isNew = (e) => new Date(e.created_at).getTime() > seenAt;
+    const newest = rows.reduce((m, e) => (String(e.created_at) > m ? String(e.created_at) : m), "");
+    const stored = wsStore("m7r-ws-news-seen");
+    if (newest && (typeof stored !== "string" || newest > stored)) wsStore("m7r-ws-news-seen", newest);
+    const nNew = rows.filter(isNew).length, h = sec.querySelector(".r4ws-h");
+    h.querySelector(".r4ws-yesn")?.remove();
+    if (nNew) h.append(E("em", { class: "r4ws-yesn", text: `${nNew} new` }));
+    const row = (e) => { const c = wsClientOf(e.client_id), name = c ? (c.is_internal ? "M7Alpha team" : c.name) : "A client", fresh = isNew(e);
+      return wsRow({ cls: fresh ? "r4ws-new" : "", colour: c ? c.link_code || c.name : e.client_id, client: c ? c.link_code : null, task: e.ref_id,
+        what: String(e.summary || (e.kind === "task_done" ? "A task was ticked" : "A comment on a task")), sub: `${name} · ${wsWhen(e.created_at)}`,
+        mark: fresh ? wsMark("New", "pub") : null, btn: "Open", act: () => (e.ref_id ? wsOpenTask(e.ref_id) : wsGo("tasks")),
+        label: `Open the task: ${name}, ${e.summary || ""}` }); };
+    const box = wsBox(rows.slice(0, WS.newsAll ? rows.length : 6).map(row), "r4ws-newsbox");
+    if (rows.length > 6) box.append(E("button", { type: "button", class: "r4p-link r4ws-more", onclick: () => { WS.newsAll = !WS.newsAll; wsNewsFill(sec, rows); } },
+      WS.newsAll ? "Show the first 6" : `Show all ${rows.length}`));
+    host.append(box);
+  }
+  function wsHome(root) {
+    const hr = new Date().getHours(), hello = hr < 12 ? "Good morning" : hr < 18 ? "Good afternoon" : "Good evening";
+    const newsP = wsNews();
+    const td = new Date();
+    const sub = E("p", { class: "r4p-sub", text: "Reading today's work…" });
+    root.append(E("div", { class: "r4p-top" }, E("div", {}, E("h1", { class: "r4p-h1", text: hello + (TEAM.me ? ", " + TEAM.me : "") }), sub),
+      E("span", { class: "r4p-datebox", text: `${WD[td.getDay()]} ${td.getDate()} ${MON[td.getMonth()]}` })));
+    const body = E("div", { class: "r4ws-body" }, loadingBox("Reading today's work across every client…"));
+    root.append(body);
+    const newsSec = E("section", { class: "r4ws-sec r4ws-news", "aria-label": "New from clients" }, E("h2", { class: "r4ws-h" }, "New from clients"),
+      E("div", { class: "r4ws-newsbody" }, wsOneLine("Reading what clients said and ticked…")));
+    newsP.then((rows) => { if (newsSec.isConnected || body.isConnected) wsNewsFill(newsSec, rows); });
+    wsOverview().then((d) => {
+      if (!body.isConnected) return;
+      if (!d) { sub.textContent = "Today across every client."; body.replaceChildren(wsYesSec(null), wsCalm("This arrives with the next update."), newsSec); return; }
+      const yes = Array.isArray(d.waiting_yes) ? d.waiting_yes.filter((y) => y && y.id != null) : null;
+      const cl = wsArr(d.clients).filter((c) => c && c.name), T = d.tasks || {}, ok = (t) => t && t.id != null;
+      const inProg = wsArr(T.in_progress).filter(ok), late = wsArr(T.late).filter(ok), today = wsArr(T.due_today).filter(ok), week = wsArr(T.due_week).filter(ok);
+      const done = wsArr(T.done_today).filter(ok), waitC = wsArr(T.waiting_client).filter(ok);
+      const ir = cl.filter((c) => wsN(c.internal_review)).sort((a, b) => wsN(b.internal_review) - wsN(a.internal_review) || a.name.localeCompare(b.name));
+      const irN = ir.reduce((a, c) => a + wsN(c.internal_review), 0);
+      const parts = [yes && yes.length ? `${plural(yes.length, "thing waits", "things wait")} on your yes` : "",
+        inProg.length ? plural(inProg.length, "task", "tasks") + " in progress" : "", late.length ? `${late.length} late` : "",
+        irN ? `${plural(irN, "piece waits", "pieces wait")} for you across ${plural(ir.length, "client", "clients")}` : ""].filter(Boolean);
+      sub.textContent = nw(parts.length ? parts.join(", ").replace(/^./, (x) => x.toUpperCase()) + "." : "Nothing is in progress, nothing is late and nothing waits for you. A quiet day.");
+      wsYesBadge(yes);
+
+      // 1. Needs you: the pieces only you can clear, then your own late tasks, then your own tasks due today
+      const myLate = late.filter(wsMine).sort((a, b) => String(a.due_on).localeCompare(String(b.due_on))), myToday = today.filter(wsMine);
+      const needs = [
+        ...ir.map((c) => { const n = wsN(c.internal_review), age = wsAge(c.internal_review_since);
+          return wsRow({ colour: c.code || c.name, client: c.code, what: `${c.name} · ${plural(n, "piece", "pieces")} to review`, sub: age != null ? `Waiting ${wsDays(age)}` : "In Internal review",
+            mark: age != null ? wsWaitMark(age) : null, btn: "Review", main: true, act: () => wsOpenClient(c.code, "internal"), label: `Review ${c.name}'s ${plural(n, "piece", "pieces")}` }); }),
+        ...myLate.map((t) => wsTaskRow(t, { sub: wsCl(t), mark: wsDueMark(t) })),
+        ...myToday.map((t) => wsTaskRow(t, { sub: wsCl(t), mark: wsMark("Today", "wait") }))];
+      const needsSec = E("section", { class: "r4ws-sec r4ws-needs", "aria-label": "Needs you" }, E("h2", { class: "r4ws-h", text: "Needs you" }),
+        needs.length ? wsBox(needs, "r4ws-big") : wsOneLine("Nothing needs you right now."));
+
+      // 2. Moving: in progress now, by person; then one "Due" list (late first, then by date)
+      const byWho = new Map(); inProg.forEach((t) => { const k = String(t.assignee || "Not given to anyone").trim(); if (!byWho.has(k)) byWho.set(k, []); byWho.get(k).push(t); });
+      const who = [...byWho].sort((a, b) => (wsMine(a[1][0]) ? -1 : 0) - (wsMine(b[1][0]) ? -1 : 0) || a[0].localeCompare(b[0]));
+      const moving = who.length ? E("div", { class: "r4ws-people" }, ...who.map(([k, ts]) => E("div", { class: "r4ws-person" }, E("h3", { class: "r4ws-ph", text: `${k} · ${ts.length}` }),
+        wsBox(ts.map((t) => wsTaskRow(t, { sub: [wsCl(t), wsWork(t), wsN(t.time_minutes) ? wsMin(t.time_minutes) + " so far" : wsSince(t.started_at), t.due_on ? "due " + dayLabel(String(t.due_on).slice(0, 10)) : ""].filter(Boolean).join(" · "),
+          mark: t.due_on && wsDayN(t.due_on) < 0 ? wsDueMark(t) : null })))))) : wsOneLine("Nothing is in progress right now.");
+      const seen = new Set(), due = [];
+      [...late, ...today, ...week].forEach((t) => { if (!seen.has(t.id)) { seen.add(t.id); due.push(t); } });
+      due.sort((a, b) => ((wsDayN(a.due_on) ?? 99) < 0 ? 0 : 1) - ((wsDayN(b.due_on) ?? 99) < 0 ? 0 : 1) || String(a.due_on || "9999").localeCompare(String(b.due_on || "9999")));
+      const dueRows = (n) => due.slice(0, n).map((t) => wsTaskRow(t, { sub: [wsCl(t), wsWork(t), t.assignee || ""].filter(Boolean).join(" · "), mark: wsDueMark(t) }));
+      const dueBox = wsBox(dueRows(WS.dueAll ? due.length : 8), "r4ws-due");
+      if (due.length > 8) dueBox.append(E("button", { type: "button", class: "r4p-link r4ws-more", onclick: () => { WS.dueAll = !WS.dueAll; dueBox.replaceChildren(...dueRows(WS.dueAll ? due.length : 8), dueBox.lastChild); dueBox.lastChild.textContent = WS.dueAll ? "Show the first 8" : `Show all ${due.length}`; } },
+        WS.dueAll ? "Show the first 8" : `Show all ${due.length}`));
+      const movingSec = E("section", { class: "r4ws-sec", "aria-label": "Moving" }, E("h2", { class: "r4ws-h", text: "Moving" }), moving,
+        E("h3", { class: "r4ws-h3", text: "Due" }), due.length ? dueBox : wsOneLine("Nothing is due this week."));
+
+      // [round 5] Nudge the client: a client person's open tasks due yesterday, today or tomorrow (the overview's
+      // waiting_client: every open task that is for a client person), so Lee can nudge them himself, e.g. on WhatsApp.
+      // Clients no longer get reminder emails (Lee, 2 Dec 2026). A task shown here is left out of "Stuck" below, so no task
+      // shows twice on the right-hand side of Home; Stuck keeps the client tasks that are older or further off.
+      const nudge = waitC.filter((t) => !t.internal && t.due_on && [-1, 0, 1].includes(wsDayN(t.due_on)))
+        .sort((a, b) => wsDayN(a.due_on) - wsDayN(b.due_on) || wsCl(a).localeCompare(wsCl(b)) || String(a.title).localeCompare(String(b.title)));
+      const nudgeIds = new Set(nudge.map((t) => t.id));
+      const nudgeMark = (t) => { const n = wsDayN(t.due_on); return n < 0 ? wsMark("Was due yesterday", "chg") : n === 0 ? wsMark("Due today", "wait") : wsMark("Due tomorrow", "plan"); };
+      const nudgeSec = E("section", { class: "r4ws-sec r4ws-nudge", "aria-label": "Nudge the client" },
+        E("h2", { class: "r4ws-h" }, "Nudge the client", nudge.length ? E("em", { class: "r4ws-yesn", text: String(nudge.length) }) : null),
+        nudge.length ? E("p", { class: "r4ws-quiet r4ws-lead", text: nw("Client tasks due yesterday, today or tomorrow. Clients get no reminder emails now, so a quick message from you helps.") }) : null,
+        nudge.length ? wsBox(nudge.map((t) => wsTaskRow(t, { sub: [wsCl(t), t.assignee ? "for " + t.assignee : ""].filter(Boolean).join(" · "), mark: nudgeMark(t),
+          label: `Open the task: ${wsCl(t)}, ${t.title || "Task"}${t.assignee ? ", for " + t.assignee : ""}` }))) : wsOneLine("No client task is due yesterday, today or tomorrow."));
+
+      // 3. Stuck: what waits on someone else, the longest wait first (5 days or more amber, 10 or more red)
+      const stuck = [
+        ...waitC.filter((t) => !nudgeIds.has(t.id)).map((t) => ({ days: wsAge(t.waiting_since || t.started_at), t })).sort((a, b) => (b.days ?? -1) - (a.days ?? -1)).map(({ days, t }) =>
+          wsTaskRow(t, { sub: (wsCl(t) !== "No client" ? `With ${wsCl(t)}` : "With the client") + (days != null ? ` for ${wsDays(days)}` : "") + (wsWork(t) ? " · " + wsWork(t) : ""), mark: wsWaitMark(days) })),
+        ...cl.filter((c) => wsN(c.client_review)).sort((a, b) => (wsAge(b.client_review_since) ?? -1) - (wsAge(a.client_review_since) ?? -1) || wsN(b.client_review) - wsN(a.client_review))
+          .map((c) => { const n = wsN(c.client_review), age = wsAge(c.client_review_since);
+            return wsRow({ colour: c.code || c.name, client: c.code, what: `${c.name} · ${plural(n, "piece", "pieces")} with them to approve`, sub: age != null ? `In Client review for ${wsDays(age)}` : "In Client review",
+              mark: wsWaitMark(age), btn: "See", act: () => wsOpenClient(c.code, "client"), label: `See ${c.name}'s pieces in Client review` }); })];
+      const stuckSec = E("section", { class: "r4ws-sec", "aria-label": "Stuck" }, E("h2", { class: "r4ws-h", text: "Stuck" }), stuck.length ? wsBox(stuck) : wsOneLine(nudge.length ? "Nothing else is stuck." : "Nothing is stuck."));
+
+      // the Today strip: done today (tap to list), time today, time this week
+      const doneList = E("div", { class: "r4ws-donelist", hidden: true }, done.length ? wsBox(done.map((t) => wsTaskRow(t, { sub: [wsCl(t), t.assignee || "", t.done_at ? "done " + new Date(t.done_at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }) : ""].filter(Boolean).join(" · ") }))) : null);
+      const strip = E("div", { class: "r4p-card r4ws-strip", role: "group", "aria-label": "Today" },
+        E("span", { class: "r4ws-sk", text: "Today" }),
+        E("button", { type: "button", class: "r4ws-sb", "aria-expanded": "false", disabled: !done.length, onclick: (e) => { doneList.hidden = !doneList.hidden; e.currentTarget.setAttribute("aria-expanded", String(!doneList.hidden)); } },
+          E("b", { text: String(done.length) }), E("span", { text: done.length === 1 ? "task done" : "tasks done" })),
+        E("span", { class: "r4ws-sv" }, E("b", { text: wsMin(d.minutes_today) }), E("span", { text: " logged today" })),
+        E("span", { class: "r4ws-sv" }, E("b", { text: wsMin(d.minutes_week) }), E("span", { text: " this week" })));
+
+      // every client at a glance: one plain marker first, then the counts in small print; red, then amber, then green
+      const waitDays = new Map(); waitC.forEach((t) => { const k = t.client_code || t.client_name, a = wsAge(t.waiting_since || t.started_at) ?? 0; waitDays.set(k, Math.max(waitDays.get(k) || 0, a)); });
+      const health = (c) => {
+        const longest = Math.max(waitDays.get(c.code) || 0, waitDays.get(c.name) || 0, wsAge(c.client_review_since) ?? 0, wsAge(c.internal_review_since) ?? 0);
+        if (wsN(c.tasks_late) || longest >= 10) return { r: 0, t: "Needs attention", tone: "chg" };
+        if (wsN(c.internal_review)) return { r: 1, t: "Waiting on you", tone: "wait" };
+        if (wsN(c.client_review) || wsN(c.tasks_waiting_client)) return { r: 1, t: "Waiting on them", tone: "wait" };
+        return { r: 2, t: "On track", tone: "pub" };
+      };
+      const rows = cl.map((c) => ({ c, h: health(c) })).sort((a, b) => a.h.r - b.h.r || wsN(b.c.internal_review) - wsN(a.c.internal_review) || a.c.name.localeCompare(b.c.name));
+      const counts = (c) => [[wsN(c.internal_review), "for you"], [wsN(c.client_review), "with them"], [wsN(c.wip), "in progress"], [wsN(c.tasks_open), wsN(c.tasks_open) === 1 ? "open task" : "open tasks"], [wsN(c.tasks_late), "late"]]
+        .filter(([n]) => n).map(([n, w]) => `${n} ${w}`).join(" · ") || "Nothing open";
+      // [setup_40] the Internal row has no studio of its own (no link anyone uses): its line opens the workspace's Tasks
+      const glance = rows.length ? E("div", { class: "r4p-card r4ws-glance" }, ...rows.map(({ c, h }) => E("button", { type: "button", class: "r4ws-grow", "data-client": c.code, onclick: () => (c.internal ? wsGo("tasks") : wsOpenClient(c.code)),
+        "aria-label": `${c.name}: ${h.t}. ${counts(c)}. ` + (c.internal ? "Opens our own tasks" : `Opens ${c.name}'s studio`) },
+        wsMark(h.t, h.tone), E("span", { class: "r4ws-dot", style: `background:${wsColour(c.code || c.name)}`, "aria-hidden": "true" }),
+        E("b", { text: c.internal ? c.name + " (our own)" : c.name }), E("small", { text: counts(c) }), E("i", { class: "r4ws-chev", "aria-hidden": "true", text: "›" })))) : wsOneLine("No clients yet.");
+
+      body.replaceChildren(wsYesSec(yes), needsSec, E("div", { class: "r4ws-two r4ws-two-even" }, nudgeSec, newsSec), strip, doneList, E("div", { class: "r4ws-two" }, movingSec, stuckSec),
+        E("section", { class: "r4ws-sec", "aria-label": "Every client at a glance" }, E("h2", { class: "r4ws-h", text: "Every client at a glance" }), glance));
+    });
+  }
+  function wsTasksPage(root) {
+    root.append(E("div", { class: "r4p-top" }, E("div", {}, E("h1", { class: "r4p-h1", text: "Tasks" }), E("p", { class: "r4p-sub", text: nw("Every client's tasks in one list.") }))));
+    const host = E("div", { class: "r4ws-host" }); root.append(host);
+    const M = window.M7Tasks;
+    if (!M || typeof M.renderAll !== "function") { host.append(wsCalm("This arrives with the next update.")); return; }
+    try { const r = M.renderAll(host, wsCtx()); if (r && typeof r.then === "function") r.then(null, () => { if (!host.childElementCount) host.append(wsCalm("This arrives with the next update.")); }); }
+    catch (e) { console.warn("R4-ws tasks", e); host.replaceChildren(wsCalm("This arrives with the next update.")); }
+  }
+  function wsCalendar(root) {
+    const now = new Date(); WS.cal = WS.cal || { y: now.getFullYear(), m: now.getMonth() };
+    const C = WS.cal, MONTH = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+    const shift = (d) => { const x = new Date(C.y, C.m + d, 1); C.y = x.getFullYear(); C.m = x.getMonth(); wsShow(); };
+    root.append(E("div", { class: "r4p-top r4p-caltop" }, E("div", {}, E("h1", { class: "r4p-h1", text: "Calendar" }),
+      E("p", { class: "r4p-sub", text: nw("Every client's tasks by the day they are due. Each client has its own colour.") })),
+      E("div", { class: "r4p-calnav" }, E("button", { type: "button", class: "r4p-rnd", "aria-label": "Previous month", onclick: () => shift(-1) }, "‹"),
+        E("b", { class: "r4p-calmon", "aria-live": "polite", text: `${MONTH[C.m]} ${C.y}` }),
+        E("button", { type: "button", class: "r4p-rnd", "aria-label": "Next month", onclick: () => shift(1) }, "›"),
+        E("button", { type: "button", class: "r4p-btn r4p-sm", onclick: () => { C.y = now.getFullYear(); C.m = now.getMonth(); wsShow(); } }, "Today"))));
+    const grid = E("div", { class: "r4ws-calwrap" }, loadingBox("Reading the tasks…")); root.append(grid);
+    wsOverview().then((d) => {
+      if (!grid.isConnected) return;
+      if (!d) { grid.replaceChildren(wsCalm("This arrives with the next update.")); return; }
+      const T = d.tasks || {}, seen = new Map();
+      ["late", "due_today", "due_week", "in_progress", "waiting_client", "done_today"].forEach((k) => wsArr(T[k]).forEach((t) => { if (t && t.id != null && t.due_on && !seen.has(t.id)) seen.set(t.id, Object.assign({ _k: k }, t)); }));
+      const byDay = new Map(); seen.forEach((t) => { const k = String(t.due_on).slice(0, 10); if (!byDay.has(k)) byDay.set(k, []); byDay.get(k).push(t); });
+      const clients = new Map(); seen.forEach((t) => clients.set(t.client_code || t.client_name || "-", wsCl(t)));
+      const first = new Date(C.y, C.m, 1, 12), last = new Date(C.y, C.m + 1, 0, 12), t0 = iso2(new Date());
+      const mon = (d) => { const x = new Date(d); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x; };
+      const start = mon(first), end = new Date(mon(last)); end.setDate(end.getDate() + 6);
+      const cells = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((x) => E("div", { class: "r4p-calhd", text: x }));
+      for (const d = new Date(start); d <= end; d.setDate(d.getDate() + 1)) {
+        const k = iso2(d), ts = byDay.get(k) || [];
+        cells.push(E("div", { class: "r4p-day" + (d.getMonth() !== C.m ? " r4p-out" : "") + (k === t0 ? " r4p-today" : "") }, E("b", { class: "r4p-dn", text: String(d.getDate()) + (d.getDate() === 1 ? " " + MON[d.getMonth()] : "") }),
+          ...ts.slice(0, 3).map((t) => E("button", { type: "button", class: "r4ws-ev" + (t._k === "late" ? " r4ws-evlate" : t._k === "done_today" ? " r4ws-evdone" : ""), onclick: () => wsOpenTask(t.id),
+            style: `--c:${wsColour(t.client_code || t.client_name)}`, title: `${wsCl(t)}: ${t.title}`, "aria-label": `${wsCl(t)}: ${t.title}. Opens the task` },
+            E("small", { text: wsCl(t) }), E("b", { text: t.title || "Task" }))),
+          ts.length > 3 ? E("button", { type: "button", class: "r4p-more r4p-moreday", onclick: () => wsGo("tasks") }, `+${ts.length - 3} more`) : null));
+      }
+      const weeks = Math.round((end - start) / 864e5 + 1) / 7;
+      grid.replaceChildren(...[
+        clients.size ? E("div", { class: "r4p-legend" }, ...[...clients].map(([k, n]) => E("span", {}, E("i", { class: "r4ws-dot", style: `background:${wsColour(k)}` }), n))) : null,
+        E("div", { class: "r4p-cal r4ws-cal", style: `grid-template-rows:auto repeat(${weeks},minmax(118px,auto))` }, ...cells),
+        seen.size ? null : wsCalm("No tasks with a due date yet.")].filter(Boolean));
+    });
+  }
+  // [round 6, Lee 2 Dec 2026] Sessions in the Studio's own look. The live board (sessions.html) is framed in its embedded
+  // mode (?embed=studio): no left menu of its own, the Studio's colours (copied in by wsSessSync, day and night), and
+  // every one of its card functions unchanged (reply, Send, Attach file, Speak, Read aloud, Open, Log, Archive, Hide,
+  // moving between cards, the review count, the relay warning). The page around it carries what the board's left menu
+  // used to: a slim strip at the very top with each account's usage and the Live state, "New session" and "Migration"
+  // at the top right (they open the board's own panels), and the filters, in the Content page's style. The board posts
+  // its rows' states to this page (embPost in sessions.html), so every count is the board's own.
+  // Why a frame and not a copy: the board is a live tool with a lot of working parts (the relay, files, voice, keyboard
+  // and wheel moves, the review counts). One source means nothing has to be kept in step, and it can't drift apart.
+  const SFKEY = "m7r-ws-sess-filter";          // the filter choice, in this browser (sessions.html reads the same key)
+  const sessFilter = () => { const d = { state: "needs", client: "", agent: "" }; try { const s = JSON.parse(localStorage.getItem(SFKEY) || "{}"); return Object.assign(d, s && typeof s === "object" ? s : {}); } catch (e) { return d; } };
+  const sessFrame = () => document.querySelector("#app .r4ws-frame");
+  const SSTATES = [["needs", "Needs you"], ["working", "Working"], ["waiting", "Waiting on others"], ["all", "All"]];
+  const SVARS = ["--r4p-frame", "--r4p-card", "--r4p-inner", "--r4p-sel", "--r4p-line", "--r4p-ink", "--r4p-ink2", "--r4p-lab", "--r4p-lime", "--r4p-btn", "--r4p-btnink", "--r4p-shadow",
+    "--r4p-rev-bg", "--r4p-rev", "--r4p-wait-bg", "--r4p-wait", "--r4p-chg-bg", "--r4p-chg", "--r4p-sch-bg", "--r4p-sch", "--r4p-pub-bg", "--r4p-pub", "--r4-font"];
+  function wsSessSync() {          // the Studio's own colours and night setting, copied into the board
+    const f = sessFrame(); if (!f) return;
+    try {
+      const d = f.contentDocument; if (!d || !d.body) return;
+      const night = document.body.classList.contains("night");
+      d.body.classList.toggle("night", night);
+      const cs = getComputedStyle(document.body);
+      SVARS.forEach((k) => { const v = cs.getPropertyValue(k).trim(); if (v) d.body.style.setProperty(k, v); else d.body.style.removeProperty(k); });
+    } catch (e) { console.warn("R4-ws sessions look", e); }
+  }
+  try { new MutationObserver(() => { if (sessFrame()) wsSessSync(); }).observe(document.body, { attributes: true, attributeFilter: ["class"] }); } catch (e) {}
+  // what the board reports (its rows' states, Live, usage), kept until the next report
+  addEventListener("message", (e) => {
+    const f = sessFrame();
+    if (!f || e.source !== f.contentWindow || e.origin !== location.origin || !e.data || e.data.type !== "m7board") return;
+    WS.board = e.data;
+    if (e.data.signedIn) { WS.sessN = (e.data.rows || []).filter((r) => r.st === "needs").length; WS.sessAt = Date.now(); sessBadge(); }
+    wsSessBits();
+  });
+  function wsSessBits() {          // the strip, the counts on the filters, the client buttons; redrawn in place
+    const root = document.querySelector("#app .r4ws-sessions"); if (!root) return;
+    const B = WS.board, F = sessFilter();
+    const strip = root.querySelector(".r4ws-sstrip");
+    if (strip) {
+      const live = B && B.live && B.live.text ? B.live : { text: B && !B.signedIn ? "Not signed in" : "Connecting…", cls: B && !B.signedIn ? "err" : "warn" };
+      strip.replaceChildren(E("span", { class: "r4ws-live" }, E("i", { class: "r4ws-ldot r4ws-l-" + (live.cls || "warn"), "aria-hidden": "true" }), E("span", { text: live.text })),
+        ...((B && B.usage) || []).map((u) => E("span", { class: "r4ws-use" + (u.cls ? " " + u.cls.split(" ").map((c) => "r4ws-u-" + c).join(" ") : ""), title: u.title || null }, E("b", { text: u.text }), u.more ? E("span", { text: u.more }) : null)));
+    }
+    const rows = (B && B.rows) || [];
+    const by = (state, client, agent) => rows.filter((r) => (state === "all" || r.st === state) && (!client || r.client === client) && (!agent || r.agent === agent)).length;
+    const fil = root.querySelector(".r4ws-sfil"), fil2 = root.querySelector(".r4ws-sfil2");
+    const set = (patch) => { const nf = Object.assign(sessFilter(), patch); try { localStorage.setItem(SFKEY, JSON.stringify(nf)); } catch (e) {}
+      try { sessFrame()?.contentWindow?.BOARD?.setFilter(nf); } catch (e) {} wsSessBits(); };
+    const chip = (on, label, n, act, cls) => E("button", { type: "button", class: "r4p-fchip" + (cls ? " " + cls : ""), "aria-pressed": String(!!on), onclick: act }, B && B.signedIn ? `${label} · ${n}` : label);
+    if (fil) fil.replaceChildren(...SSTATES.map(([k, l]) => chip(F.state === k, l, by(k, F.client, F.agent), () => set({ state: k }), "r4ws-sc-" + k)));
+    if (fil2) {
+      const clients = [...new Set(rows.map((r) => r.client))].sort((a, b) => (a === "General") - (b === "General") || a.localeCompare(b));
+      if (F.client && !clients.includes(F.client)) clients.push(F.client);
+      fil2.replaceChildren(
+        chip(!F.agent, "Claude and Astra", by(F.state, F.client, ""), () => set({ agent: "" })),
+        chip(F.agent === "claude", "Claude", by(F.state, F.client, "claude"), () => set({ agent: F.agent === "claude" ? "" : "claude" })),
+        chip(F.agent === "astra", "Astra", by(F.state, F.client, "astra"), () => set({ agent: F.agent === "astra" ? "" : "astra" })),
+        E("span", { class: "r4ws-fsep", "aria-hidden": "true" }),
+        chip(!F.client, "All clients", by(F.state, "", F.agent), () => set({ client: "" })),
+        ...clients.map((c) => chip(F.client === c, c === "General" ? "No client" : c, by(F.state, c, F.agent), () => set({ client: F.client === c ? "" : c }))));
+    }
+    const can = !!(B && B.signedIn);
+    root.querySelectorAll(".r4ws-sact").forEach((b) => { b.disabled = !can; b.title = can ? "" : "The board is still opening"; });
+  }
+  function wsSessBack() {          // where Lee came from when he pressed Sessions in a client's Studio
+    const b = wsStore("m7r-ws-back"); return b && typeof b === "object" && b.search ? b : null;
+  }
+  function wsSessions(root) {
+    root.classList.add("r4ws-sessions");
+    const back = wsSessBack();
+    const call = (fn) => () => { try { const B = sessFrame()?.contentWindow?.BOARD; if (B && B[fn]) B[fn](); } catch (e) { console.warn("R4-ws sessions", e); } };
+    root.append(E("div", { class: "r4ws-sstrip", role: "status", "aria-label": "Account usage and whether the board is live" }),
+      E("div", { class: "r4p-top r4ws-stop" }, E("div", {}, E("h1", { class: "r4p-h1", text: "Sessions" })),
+        E("div", { class: "r4ws-sbtns" },
+          back ? E("button", { type: "button", class: "r4p-btn r4ws-sback", onclick: () => { wsStore("m7r-ws", "client"); wsStore("m7r-ws-back", null); location.search = back.search; } }, "‹ Back to " + (back.name || "the Studio")) : null,
+          E("button", { type: "button", class: "r4p-btn r4ws-sact", "data-act": "new", onclick: call("openNew") }, E("span", { class: "r4ws-plus", "aria-hidden": "true", text: "+" }), "New session"),
+          E("button", { type: "button", class: "r4p-btn r4ws-sact", "data-act": "mig", title: "Move work between the two Claude accounts", onclick: call("openMig") }, E("span", { class: "r4ws-plus", "aria-hidden": "true", text: "⇄" }), "Migration"))),
+      E("div", { class: "r4p-filters r4ws-sfil", role: "group", "aria-label": "Show" }),
+      E("div", { class: "r4p-filters r4ws-sfil2", role: "group", "aria-label": "Assistant and client" }));
+    const f = E("iframe", { class: "r4ws-frame", src: "sessions?embed=studio", title: "Your sessions" });
+    // anything that leaves the board opens in this window, not inside the frame: its links get target _top, and a page
+    // change the board makes by itself is followed
+    f.addEventListener("load", () => {
+      try {
+        const w = f.contentWindow, p = w.location.pathname;
+        if (!/\/sessions(\.html)?\/?$/i.test(p)) { location.href = w.location.href; return; }
+        const d = w.document;
+        if (!d.querySelector("base[data-r4ws]")) { const b = d.createElement("base"); b.target = "_top"; b.setAttribute("data-r4ws", "1"); d.head.prepend(b); }
+        wsSessSync();
+        try { w.BOARD && w.BOARD.setFilter(sessFilter()); } catch (e) {}
+      } catch (e) { console.warn("R4-ws sessions frame", e); }
+    });
+    root.append(E("div", { class: "r4p-card r4ws-framebox" }, f));
+    WS.board = null;
+    setTimeout(() => { wsSessBits(); wsSessFit(); }, 0);
+  }
+  function wsSessFit() {          // the board fills the window under the filters
+    const f = sessFrame(); if (!f) return;
+    const top = f.getBoundingClientRect().top + window.scrollY;
+    f.style.height = Math.max(520, Math.round(window.innerHeight - top - 24)) + "px";
+  }
+  addEventListener("resize", () => { if (sessFrame()) wsSessFit(); });
+
+  // [round 6] the Sessions button's number: the sessions that need Lee. On the Sessions page it is the board's own count
+  // (above); anywhere else this reads the same two tables the board reads, as the signed-in team (only editors may read
+  // them), at most once a minute, and counts them with the board's rule for "needs you" (onWall in sessions.html):
+  // a question, a permission, out of usage or a "needs" line not cleared since its turn, an answer to Lee's reply, or a
+  // reply not gone out after 3 minutes; hidden and closed cards left out. Kept in step with sessions.html by a test.
+  function sessNeedsCount(rows, replies, now) {
+    const T = (x) => new Date(x || 0).getTime();
+    const last = new Map();
+    (replies || []).forEach((x) => { if (!x || !x.board_id || /-report$/.test(x.kind || "") || /^(astra|claude)-(new|start)$/.test(x.kind || "")) return;
+      const c = last.get(x.board_id); if (!c || T(x.created_at) >= T(c.created_at)) last.set(x.board_id, x); });
+    return (rows || []).filter((r) => {
+      if (!r || (r.kind !== "claude" && r.kind !== "astra")) return false;
+      if (r.hidden === true || String(r.dismissed_at || "").startsWith("2999")) return false;
+      if (r.hidden_at && !((r.turn_ended_at && T(r.turn_ended_at) > T(r.hidden_at)) || (r.state === "approval" && r.last_activity && T(r.last_activity) > T(r.hidden_at)))) return false;
+      const dismissed = r.dismissed_at && (!r.turn_ended_at || T(r.dismissed_at) >= T(r.turn_ended_at));
+      const x = last.get(r.id);
+      if (x && x.status !== "failed" && x.status !== "held") {
+        const answered = r.turn_ended_at && T(r.turn_ended_at) > T(x.created_at) && r.state !== "busy";
+        if (!answered) return /pending|sending|pending-relay/.test(x.status || "") && now - T(x.created_at) > 3 * 60000;
+        return !dismissed;
+      }
+      return r.state !== "busy" && (r.state === "approval" || r.state === "needs" || r.state === "stopped") && !dismissed;
+    }).length;
+  }
+  function wsSessCount(force) {
+    if (!teamOn() || !TEAM.sb) return;
+    if (!force && (WS.sessBusy || Date.now() - (WS.sessAt || 0) < 60000)) return;
+    WS.sessBusy = true;
+    const since = new Date(Date.now() - 2 * 864e5).toISOString();
+    Promise.all([TEAM.sb.from("session_board").select("id,kind,state,hidden,hidden_at,dismissed_at,turn_ended_at,last_activity"),
+      TEAM.sb.from("session_replies").select("board_id,kind,status,created_at").gte("created_at", since).order("created_at")]).then(([a, b]) => {
+      WS.sessBusy = false;
+      if (!a || a.error || !Array.isArray(a.data) || (sessFrame() && WS.board && WS.board.signedIn)) return;      // the board's own count wins
+      WS.sessN = sessNeedsCount(a.data, b && !b.error ? b.data : [], Date.now()); WS.sessAt = Date.now(); sessBadge();
+    }, () => { WS.sessBusy = false; });
+  }
+  setInterval(() => { try { if (!document.hidden) wsSessCount(); } catch (e) {} }, 30000);
+  function sessBadge() {
+    document.querySelectorAll("#sidenav .r4tv-sess").forEach((a) => {
+      a.querySelector(".r4tv-sessn")?.remove();
+      if (WS.sessN) a.append(E("em", { class: "r4tv-sessn", text: String(WS.sessN), "aria-label": `${WS.sessN} ${WS.sessN === 1 ? "session needs" : "sessions need"} you` }));
+    });
+  }
+  // the button itself, at the top of the left menu above the client's name, on every page of ours (never for a client)
+  function wsOpenSessions() {
+    if (wsOn()) return wsGo("sessions");
+    let name = ""; try { name = String(S.data.client.name || ""); } catch (e) {}
+    wsStore("m7r-ws-back", { search: location.search, name });          // "‹ Back to <client>" on the Sessions page
+    wsStore("m7r-ws", "internal"); try { wsStore("m7r-ws-c", S.code); } catch (e) {}
+    location.search = "?c=" + encodeURIComponent(S.code) + "&ws=internal&page=sessions";
+  }
+  function sessButton(nav) {
+    nav.querySelectorAll(".r4tv-sw, .r4tv-sess").forEach((x) => x.remove());
+    const here = wsOn() && wsPage() === "sessions";
+    const a = E("a", { class: "r4tv-sess", href: "?c=" + encodeURIComponent(S.code) + "&ws=internal&page=sessions", "aria-current": here ? "page" : null,
+      onclick: (ev) => { ev.preventDefault(); wsOpenSessions(); } },
+      E("i", { class: "r4-ico", "aria-hidden": "true", html: MICON.sessions }), E("span", { class: "r4-l", text: "Sessions" }));
+    const logo = nav.querySelector(".r4-logo");
+    if (logo) logo.after(a); else nav.prepend(a);
+    sessBadge(); wsSessCount();
+  }
+  function wsRender(el, opts) {
+    const pg = wsPage();
+    TV.page = "ws:" + pg;
+    // Tasks and Sessions hold their own state (the sheet, the board): a quiet redraw of the same page leaves them alone
+    const cur = el.querySelector(":scope > .r4ws-page");
+    if (cur && cur.dataset.ws === pg && (pg === "tasks" || pg === "sessions")) return;
+    const root = E("div", { class: "r4p r4ws-page r4ws-" + pg + (pg === "home" ? " r4p-home" : pg === "calendar" ? " r4p-calendar" : ""), "data-ws": pg, "data-page": "ws-" + pg });
+    if (pg === "tasks") wsTasksPage(root); else if (pg === "sessions") wsSessions(root); else if (pg === "calendar") wsCalendar(root); else wsHome(root);
+    const keep = cur && cur.dataset.ws === pg ? window.scrollY : null;
+    el.replaceChildren(root); el.__r4p = "ws-" + pg;
+    if (keep != null) window.scrollTo(0, keep); else { try { window.scrollTo(0, 0); } catch (e) {} }
+  }
+  function wsMenu(nav, list) {
+    const pg = wsPage();
+    const item = (key, label) => { const b = mItem(key, label, pg === key, () => wsGo(key)); b.classList.add("r4ws-item"); return b; };
+    list.replaceChildren(item("home", "Home"), item("tasks", "Tasks"), item("calendar", "Calendar"));      // [round 6] Sessions is the button at the top of the menu
+    // [round 3] Home's number: what waits on Lee's yes (from the overview, read at most once a minute)
+    if (WS.yesN) wsYesBadge(new Array(WS.yesN));
+    wsOverview().then((d) => { if (d && Array.isArray(d.waiting_yes)) wsYesBadge(d.waiting_yes); });
+    // the card where the client's name sits: "Internal · M7Alpha team", the switcher kept, no Client view switch
+    const box = nav.querySelector(".r4-client");
+    if (box && !box.classList.contains("r4ws-client")) {
+      const sw = box.querySelector(".cn-sw");
+      box.replaceWith(E("div", { class: "r4-client r4ws-client" }, E("div", { class: "r4-cl1" }, E("b", { class: "r4-cname", text: "Internal · M7Alpha team" }), sw || null),
+        E("span", { class: "r4-who", text: "Signed in as " + (TEAM.me || "the team") })));
+    }
+    nav.querySelectorAll(".r4tv-glab, .r4-msg").forEach((x) => x.remove());
+    [...nav.querySelectorAll(".r4-foot .r4-foot-b")].forEach((x) => { if (/How it works/.test(x.textContent)) x.remove(); });
+    sessButton(nav);          // [round 6] one "Sessions" button (replaces the "Sessions | Client Studio" switch)
+  }
+
   // ---------- the menu (r4_shell.js draws it; for us it gets our pages, the Team group and Sessions | Client Studio) ----------
   const SVGI = (inner) => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + inner + "</svg>";
   const MICON = {
@@ -1154,7 +1740,12 @@
     docs: SVGI('<path d="M14.5 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7.5Z"/><path d="M14 3v4.5h5"/>'),
     link: SVGI('<path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1 1"/><path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1-1"/>'),
     ask: SVGI('<path d="M20.5 12a8.5 8.5 0 0 1-12.6 7.4L3.5 20.5l1.1-4.4A8.5 8.5 0 1 1 20.5 12z"/><path d="M12 8.5v7M8.5 12h7"/>'),
+    // [2 Dec 2026] the Internal workspace's menu
+    home: SVGI('<path d="M4 10.5 12 4l8 6.5V19a1 1 0 0 1-1 1h-4.5v-6h-5v6H5a1 1 0 0 1-1-1Z"/>'),
+    calendar: SVGI('<rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 9.5h17M8 3v4M16 3v4"/>'),
+    sessions: SVGI('<rect x="3.5" y="4.5" width="17" height="12" rx="2"/><path d="M8.5 20h7M12 16.5V20M7 9h5M7 12h8"/>'),
   };
+  addEventListener("popstate", () => { if (wsOn()) setTimeout(() => { try { wsShow(); } catch (e) {} }, 0); });      // Back and forward between the workspace's pages
   function mItem(key, label, pressed, onclick, n) {
     return E("button", { type: "button", class: "r4-item r4tv-mi", "data-key": key, "aria-pressed": String(!!pressed), "aria-current": pressed ? "page" : null, onclick },
       E("i", { class: "r4-ico", "aria-hidden": "true", html: MICON[key] || MICON.docs }), E("span", { class: "r4-l", text: label }), n ? E("em", { class: "r4-n", text: String(n), "aria-label": n + " waiting" }) : null);
@@ -1162,6 +1753,7 @@
   function menu() {
     const nav = document.getElementById("sidenav"); if (!nav || !nav.classList.contains("r4-menu")) return;
     const list = nav.querySelector(".r4-nav"); if (!list) return;
+    if (wsOn()) return wsMenu(nav, list);          // [2 Dec 2026] the Internal workspace's own menu
     list.querySelectorAll(".r4tv-mi, .r4tv-glab").forEach((x) => x.remove());
     // Content's number: what waits for Lee (Internal review), not the client's count
     const ci = [...list.querySelectorAll(".r4-item")].find((b) => /^Content$/.test(b.querySelector(".r4-l")?.textContent || ""));
@@ -1184,12 +1776,9 @@
     list.append(E("div", { class: "r4tv-glab", text: "Team" }), copy, ask);
     // "How it works" walks the client's own pages: not ours
     [...nav.querySelectorAll(".r4-foot .r4-foot-b")].forEach((x) => { if (/How it works/.test(x.textContent)) x.remove(); });
-    // Sessions | Client Studio, under the logo
-    if (!nav.querySelector(".r4tv-sw")) {
-      const logo = nav.querySelector(".r4-logo");
-      const sw = E("div", { class: "r4tv-sw", role: "group", "aria-label": "Switch page" }, E("a", { href: "sessions", text: "Sessions" }), E("a", { href: location.search, "aria-current": "page", text: "Client Studio" }));
-      if (logo) logo.after(sw); else nav.prepend(sw);
-    }
+    // [round 6, Lee 2 Dec 2026] "Sessions", under the logo and above the client's name, with how many sessions need Lee.
+    // It replaces the "Sessions | Client Studio" switch, whose Sessions half opened the old board page.
+    sessButton(nav);
   }
   const baseSN = renderSideNav;
   renderSideNav = function () { const out = baseSN.apply(this, arguments); try { if (teamOn()) menu(); } catch (e) { console.warn("R4-tv menu", e); } return out; };
@@ -1226,6 +1815,7 @@
 
   window.R4TV = {
     on: teamOn, go, content, isCheck: (i) => chk(i), select: () => ({ on: SEL.on, ids: [...SEL.ids], phase: SEL.phase, k: SEL.k, n: SEL.n, result: SEL.result }), open: (id, o) => open(id, o), close: () => closeCard(),
+    ws: { on: () => wsOn(), page: () => wsPage(), reload: () => { WS.ovP = null; WS.nwP = null; if (wsOn()) { document.querySelector("#app > .r4ws-page")?.remove(); wsShow(); } } },          // [2 Dec 2026] the Internal workspace (for checks)
     state: () => ({ page: R4.page, tab: S.tab, cs: Object.assign({}, TV.cs), card: TV.card ? { id: TV.card.id, run: TV.card.run.length, mode: TV.card.mode, flash: TV.card.flash } : null, loaded: loaded() }),
   };
   // the page may already be drawn as the team (a reload): draw once more now that this file is here

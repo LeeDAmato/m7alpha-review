@@ -178,3 +178,114 @@ body.r4 .r4tv-content .r4tv-arts .r4tv-artc > .r4tv-pic { width: 100% !important
 body.r4 .r4tv-content .r4tv-arts .r4tv-artc .r4tv-meta { justify-content: space-between; flex-wrap: nowrap; }
 body.r4 .r4tv-content .r4tv-arts .r4tv-artc .r4tv-mt { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 body.r4 .r4tv-content .r4p-nlv { margin-top: 2px; }
+
+/* ---------- [2 Dec 2026] the Internal workspace (r4_tv.js, "wsRender"): our own pages across every client ----------
+   The team view's cards and colours (--r4p-*), day and night; nothing pure white or black. */
+body.r4.r4ws .r4ws-client .r4-cname { font-size: 15px; }
+body.r4.r4ws .r4ws-client { background: var(--r4p-limew); border-color: var(--r4p-limeb); }
+body.r4 #brandmenu .r4ws-mi { font-weight: 600; }
+body.r4 #brandmenu .r4ws-mlsep, #brandmenu .r4ws-mlsep { height: 1px; margin: 6px 8px; background: rgba(127, 127, 127, .25); }
+body.r4 .r4ws-dot { display: inline-block; flex: none; width: 10px; height: 10px; border-radius: 50%; }
+body.r4 .r4ws-calm { padding: 14px 16px; font-size: 14px; color: var(--r4p-ink2); }
+body.r4 .r4ws-quiet { margin: 2px 0 0; font-size: 14px; color: var(--r4p-ink2); }
+body.r4 .r4ws-body { display: flex; flex-direction: column; gap: 18px; }
+body.r4 .r4ws-sec { min-width: 0; }
+body.r4 .r4ws-h { margin: 0 0 10px; font-size: 19px; font-weight: 700; color: var(--r4p-ink); letter-spacing: -.005em; }
+body.r4 .r4ws-h3 { margin: 18px 0 8px; font-size: 13px; font-weight: 700; color: var(--r4p-lab); text-transform: uppercase; letter-spacing: .04em; }
+body.r4 .r4ws-needs .r4ws-h { font-size: 22px; }
+body.r4 .r4ws-box { padding: 4px 16px; }
+body.r4 .r4ws-row { display: flex; align-items: center; gap: 12px; min-height: 58px; padding: 9px 0; border-top: 1px solid var(--r4p-line); }
+body.r4 .r4ws-row:first-child { border-top: 0; }
+body.r4 .r4ws-big .r4ws-row { min-height: 66px; }
+body.r4 .r4ws-big .r4ws-rt b { font-size: 15.5px; }
+body.r4 .r4ws-rt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+body.r4 .r4ws-rt b { font-size: 14.5px; font-weight: 600; line-height: 1.3; color: var(--r4p-ink); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+body.r4 .r4ws-rt small { font-size: 12.5px; color: var(--r4p-ink2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+body.r4 .r4ws-mark { flex: none; }
+body.r4 .r4ws-row > .r4p-btn { flex: none; }
+body.r4 .r4ws-more { display: block; margin: 4px 0 10px; font-size: 13px; font-weight: 600; background: none; border: 0; padding: 4px 0; color: var(--r4p-ink) !important; text-decoration: underline; cursor: pointer; }
+body.r4 .r4ws-two { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 22px; align-items: start; }
+body.r4 .r4ws-people { display: flex; flex-direction: column; gap: 10px; }
+body.r4 .r4ws-ph { margin: 0 0 6px; font-size: 13.5px; font-weight: 700; color: var(--r4p-ink2); }
+body.r4 .r4ws-strip { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 22px; padding: 10px 16px; font-size: 14px; color: var(--r4p-ink2); }
+body.r4 .r4ws-strip b { color: var(--r4p-ink); font-weight: 700; }
+body.r4 .r4ws-sk { font-size: 12px; font-weight: 700; color: var(--r4p-lab); text-transform: uppercase; letter-spacing: .04em; }
+body.r4 .r4ws-sb { all: unset; box-sizing: border-box; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; min-height: 32px; padding: 0 10px; margin: 0 -10px; border-radius: 8px; color: var(--r4p-ink2); }
+body.r4 .r4ws-sb:hover:not(:disabled) { background: var(--r4p-inner); }
+body.r4 .r4ws-sb:disabled { cursor: default; }
+body.r4 .r4ws-sb:focus-visible { outline: 2px solid var(--r4p-lime); }
+body.r4 .r4ws-donelist { margin-top: -8px; }
+body.r4 .r4ws-glance { padding: 4px 8px; }
+body.r4 .r4ws-grow { all: unset; box-sizing: border-box; cursor: pointer; width: 100%; display: grid; grid-template-columns: 136px 10px minmax(120px, 220px) minmax(0, 1fr) 14px; align-items: center; gap: 12px;
+  min-height: 48px; padding: 8px 8px; border-top: 1px solid var(--r4p-line); border-radius: 8px; }
+body.r4 .r4ws-grow:first-child { border-top: 0; }
+body.r4 .r4ws-grow:hover { background: var(--r4p-inner); }
+body.r4 .r4ws-grow:focus-visible { outline: 2px solid var(--r4p-lime); }
+body.r4 .r4ws-grow .r4ws-mark { justify-self: start; }
+body.r4 .r4ws-grow b { font-size: 14.5px; font-weight: 600; color: var(--r4p-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+body.r4 .r4ws-grow small { font-size: 12.5px; color: var(--r4p-ink2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+body.r4 .r4ws-chev { font-style: normal; font-size: 18px; color: var(--r4p-lab); }
+/* Calendar: each task in its client's colour (a stripe and its name) */
+body.r4 .r4ws-calwrap .r4p-legend { margin-bottom: 12px; }
+body.r4 .r4ws-calwrap .r4p-legend .r4ws-dot { margin-right: 6px; vertical-align: -1px; }
+body.r4 .r4ws-ev { all: unset; box-sizing: border-box; cursor: pointer; display: flex; flex-direction: column; gap: 1px; width: 100%; margin-top: 4px; padding: 4px 7px; border-radius: 7px;
+  background: var(--r4p-inner); border-left: 4px solid var(--c, var(--r4p-lab)); font-size: 12px; line-height: 1.25; color: var(--r4p-ink); }
+body.r4 .r4ws-ev small { font-size: 10.5px; font-weight: 600; color: var(--r4p-ink2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+body.r4 .r4ws-ev b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+body.r4 .r4ws-ev.r4ws-evlate { background: var(--r4p-chg-bg); }
+body.r4 .r4ws-ev.r4ws-evdone b { text-decoration: line-through; color: var(--r4p-ink2); }
+body.r4 .r4ws-ev:focus-visible { outline: 2px solid var(--r4p-lime); }
+/* Sessions: the live board in the page area */
+body.r4 .r4ws-framebox { padding: 0; overflow: hidden; }
+body.r4 .r4ws-frame { display: block; width: 100%; height: calc(100vh - 150px); min-height: 520px; border: 0; background: var(--r4p-frame); }
+body.r4 .r4ws-host { min-height: 200px; }
+@media (max-width: 1180px) { body.r4 .r4ws-two { grid-template-columns: minmax(0, 1fr); } }
+
+/* ---------- [2 Dec 2026, round 3] "Waiting on your yes": the very top of the Internal workspace's Home, and on a client's
+   team Home. The rows themselves are panel_tasks.css's .tk-yes (fresh, amber after 1 day, red after 3). ---------- */
+body.r4 .r4ws-yes .r4ws-h { font-size: 22px; display: flex; align-items: center; gap: 10px; }
+body.r4 .r4ws-yesn { font-style: normal; font-size: 13px; font-weight: 800; border-radius: 999px; padding: 2px 10px; background: var(--r4p-limew, #F4F1EC); color: var(--r4p-ink); border: 1px solid var(--r4p-limeb, #e6e1d6); }
+body.r4 .r4ws-yes .tk-yeslist, body.r4 .r4p-yesblock .tk-yeslist { padding: 0; overflow: hidden; }
+body.r4 .r4p-yesblock { margin-bottom: 18px; }
+body.r4 .r4p-yesblock .tk-yes { padding-left: 12px; }
+
+/* ---------- [2 Dec 2026, round 5] Internal Home: "Nudge the client" (client tasks due yesterday, today or tomorrow) and
+   "New from clients" (client comments and ticks on tasks), side by side under "Needs you". Same cards and colours. ---------- */
+body.r4 .r4ws-two.r4ws-two-even { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+body.r4 .r4ws-nudge .r4ws-h, body.r4 .r4ws-news .r4ws-h { display: flex; align-items: center; gap: 10px; }
+body.r4 .r4ws-lead { margin: -4px 0 10px; font-size: 13px; }
+body.r4 .r4ws-news .r4ws-row.r4ws-new .r4ws-rt b { font-weight: 700; }
+body.r4 .r4ws-news .r4ws-rt b { -webkit-line-clamp: 3; }
+@media (max-width: 1180px) { body.r4 .r4ws-two.r4ws-two-even { grid-template-columns: minmax(0, 1fr); } }
+
+/* ---------- [2 Dec 2026, round 6] Sessions, in the Studio's look ----------
+   The "Sessions" button at the top of our left menu (on every page of ours, never for a client), and the Sessions page:
+   a slim strip with Live and each account's usage, New session and Migration at the top right, the filters in the
+   Content page's style (.r4p-fchip), and the board framed under them. Nothing pure white or black. */
+body.r4.r4tv .r4tv-sess { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 10px 12px; margin: 0 0 12px; box-sizing: border-box; border-radius: 12px;
+  background: var(--r4-card); border: 1px solid var(--r4-line); color: var(--r4-ink); font-size: 14.5px; font-weight: 600; line-height: 1.25; text-decoration: none; }
+body.r4.r4tv .r4tv-sess:hover { border-color: var(--r4-ink2); }
+body.r4.r4tv .r4tv-sess:focus-visible { outline: 2px solid var(--r4-ink); outline-offset: 1px; }
+body.r4.r4tv .r4tv-sess[aria-current="page"] { background: var(--r4-btn); border-color: var(--r4-btn); color: var(--r4-btnink); }
+body.r4.r4tv .r4tv-sessn { margin-left: auto; font-style: normal; font-size: 12px; font-weight: 700; line-height: 1.5; padding: 1px 8px; border-radius: 99px; flex: none;
+  background: var(--r4-wait-bg); color: var(--r4-wait); }
+body.r4.r4tv .r4tv-sess[aria-current="page"] .r4tv-sessn { background: var(--r4-btnink); color: var(--r4-btn); }
+body.r4 .r4ws-sessions .r4ws-sstrip { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; min-height: 26px; margin: -12px 0 14px; font-size: 12.5px; color: var(--r4p-ink2); }
+body.r4 .r4ws-live { display: inline-flex; align-items: center; gap: 7px; font-weight: 600; color: var(--r4p-ink); margin-right: 6px; }
+body.r4 .r4ws-ldot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--r4p-dot-plan); flex: none; }
+body.r4 .r4ws-l-ok { background: var(--r4p-dot-pub); } body.r4 .r4ws-l-warn { background: var(--r4p-dot-wait); } body.r4 .r4ws-l-err { background: var(--r4p-dot-chg); }
+body.r4 .r4ws-use { display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 9px; border-radius: 8px; background: var(--r4p-sel); color: var(--r4p-ink2); white-space: nowrap; }
+body.r4 .r4ws-use b { font-weight: 600; color: var(--r4p-ink); }
+body.r4 .r4ws-use.r4ws-u-warn { background: var(--r4p-wait-bg); color: var(--r4p-wait); } body.r4 .r4ws-use.r4ws-u-warn b { color: var(--r4p-wait); }
+body.r4 .r4ws-use.r4ws-u-err { background: var(--r4p-chg-bg); color: var(--r4p-chg); } body.r4 .r4ws-use.r4ws-u-err b { color: var(--r4p-chg); }
+body.r4 .r4ws-use.r4ws-u-old { opacity: .55; }
+body.r4 .r4ws-sessions .r4ws-stop { margin-bottom: 14px; }
+body.r4 .r4ws-sbtns { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+body.r4 .r4ws-sbtns .r4p-btn:disabled { opacity: .55; cursor: default; }
+body.r4 .r4ws-plus { font-size: 16px; font-weight: 700; line-height: 1; }
+body.r4 .r4ws-sessions .r4ws-sfil { margin: 0 0 10px; }
+body.r4 .r4ws-sessions .r4ws-sfil2 { margin: 0 0 14px; align-items: center; gap: 6px; }
+body.r4 .r4ws-sessions .r4ws-sfil2 .r4p-fchip { height: 28px; padding: 0 11px; font-size: 12.5px; border-radius: 8px; }
+/* Lee, 2 Dec 2026: the client pills start on their own row, under Claude and Astra / Claude / Astra */
+body.r4 .r4ws-fsep { flex: 0 0 100%; width: 100%; height: 0; margin: 0; }
+body.r4 .r4ws-sessions .r4ws-frame { height: calc(100vh - 260px); min-height: 520px; }

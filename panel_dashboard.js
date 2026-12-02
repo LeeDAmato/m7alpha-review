@@ -252,6 +252,10 @@
         e.code === "not_allowed" ? null : h("button", { type: "button", class: "dh-btn dh-primary", text: "Try again", onclick: () => renderTeam(el, ctx) }))));
       return;
     }
+    // [setup_40] the "Internal" row (our own tasks, not a client) stays out of "Every client". dashboard_team's rows carry
+    // no is_internal flag, so it is matched by its link code (index.html's isInternalCode; harmless when there is none)
+    const notOurs = (c) => c && !c.internal && !(typeof isInternalCode === "function" && isInternalCode(c.code));
+    if (st.team && Array.isArray(st.team.clients)) st.team.clients = st.team.clients.filter(notOurs);
     const clients = st.team.clients || [];
     if (!st.pick || !clients.some((c) => c.code === st.pick)) st.pick = (clients.find((c) => c.code === ctx.code) || clients.find((c) => c.waiting_client) || clients[0] || {}).code || null;
     const tableSlot = h("div"), oneHead = h("div", { class: "dh-onehead" }), oneBody = h("div", { class: "dh-body" });

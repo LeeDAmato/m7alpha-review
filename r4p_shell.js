@@ -309,7 +309,7 @@
     }
     hd.replaceChildren(
       el("img", { class: "r4ps-mark", src: "assets/studio-icon-dark-180.png", alt: "", width: "34", height: "34" }),
-      el("div", { class: "r4ps-hdt" }, el("div", { class: "r4ps-hl1" }, el("b", { class: "r4ps-hname", text: name }), swBtn()), el("span", { class: "r4ps-by", text: "Client Studio by M7Alpha" })));
+      el("div", { class: "r4ps-hdt" }, el("div", { class: "r4ps-hl1" }, el("b", { class: "r4ps-hname", text: name }), swBtn()), el("span", { class: "r4ps-by", text: "Studio by M7Alpha" })));      // [round 6] was "Client Studio by M7Alpha"
   }
 
   // ---------- the bottom bar ----------

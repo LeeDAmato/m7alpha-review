@@ -647,7 +647,7 @@
       const out = [];
       if (banner) {
         out.push([{ v: clientName + ": " + name, s: 6 }]);
-        out.push([{ v: "Downloaded from Client Studio:", s: 1 }, { v: excelDate(new Date().toISOString()), s: 2 }]);
+        out.push([{ v: "Downloaded from Studio:", s: 1 }, { v: excelDate(new Date().toISOString()), s: 2 }]);
         out.push([]);
         const labels = cols.map((c) => ({ v: "", s: headStyle(c) }));
         const first = (g) => cols.findIndex((c) => c.group === g);

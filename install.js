@@ -74,12 +74,12 @@
   }
 
   // ---------- the manifest: this page's own address as its start ----------
-  var appName = "Client Studio";
+  var appName = "Studio";          // [round 6, Lee 2 Dec 2026] "Client Studio" is now "Studio" (the app's id stays the same)
   function writeManifest() {
     try {
       var base = location.href.split("?")[0].replace(/[^/]*$/, "");
       var m = {
-        id: myLink(), name: appName, short_name: "Client Studio", description: "Look at your work and tell us what you think.",
+        id: myLink(), name: appName, short_name: "Studio", description: "Look at your work and tell us what you think.",
         start_url: myLink(), scope: base, display: "standalone", orientation: "portrait",
         background_color: "#faf9f6", theme_color: TEAL,
         icons: [
@@ -110,10 +110,10 @@
 
   if (!EMBEDDED) {
     writeManifest(); iosIcon(); statusBar();
-    // the client's name, once the page knows it ("Numri · Client Studio"), goes into the app's full name
+    // the client's name, once the page knows it ("Numri · Studio"), goes into the app's full name
     var watchTitle = function () {
-      var t = document.title || "", m = t.match(/^(.+?) · Client Studio$/);
-      var n = m ? m[1] + " · Client Studio" : "Client Studio";
+      var t = document.title || "", m = t.match(/^(.+?) · (?:Client )?Studio$/);
+      var n = m ? m[1] + " · Studio" : "Studio";
       if (n !== appName) { appName = n; writeManifest(); }
     };
     document.addEventListener("DOMContentLoaded", function () {
@@ -304,7 +304,7 @@
     var s = situation(), st = steps(s);
     var shut = function () { closeAll(); };
     var firstAt = (st[0] && st[0].point) || "bottom";
-    var title = s.kind === "inapp" ? "First, open this page in " + (IOS ? "Safari" : "Chrome") : "Put Client Studio on your phone";
+    var title = s.kind === "inapp" ? "First, open this page in " + (IOS ? "Safari" : "Chrome") : "Put Studio on your phone";
     var lede = s.kind === "inapp" ? "You're inside " + s.app + ", which can't add it to your phone."
       : s.kind === "laptop" ? "Open your own link on your phone, then use the ⋯ menu there. Copy the link below and send it to yourself."
       : "It then opens like an app, full screen, straight on your own page.";
@@ -313,7 +313,7 @@
         el("span", { class: "m7i-t" }, glue(x.text), el("small", { text: glue(x.small) })));
     })) : null;
     var copyBtn = s.kind === "inapp" || s.kind === "laptop" ? el("button", { type: "button", class: "m7i-soft", text: "Copy my link", onclick: function (e) { copyLink(e.currentTarget); } }) : null;
-    var sheet = el("div", { id: "m7i-sheet", class: firstAt.indexOf("bottom") === 0 ? "at-top" : "at-bottom", role: "dialog", "aria-modal": "true", "aria-label": "Put Client Studio on your phone" },
+    var sheet = el("div", { id: "m7i-sheet", class: firstAt.indexOf("bottom") === 0 ? "at-top" : "at-bottom", role: "dialog", "aria-modal": "true", "aria-label": "Put Studio on your phone" },
       el("h2", { text: title }), el("p", { text: lede }), list,
       el("div", { class: "m7i-row" }, copyBtn, el("button", { type: "button", class: "m7i-go", text: "Got it", onclick: shut })));
     var shade = el("div", { id: "m7i-shade", onclick: shut });
@@ -329,7 +329,7 @@
     try {
       e.prompt();
       (e.userChoice || Promise.resolve({})).then(function (c) {
-        if (c && c.outcome === "accepted") { var p = getPref(); p.added = Date.now(); setPref(p); say("Added. Look for Client Studio on your home screen."); }
+        if (c && c.outcome === "accepted") { var p = getPref(); p.added = Date.now(); setPref(p); say("Added. Look for Studio on your home screen."); }
       });
     } catch (err) { guide(); }
   }
@@ -356,9 +356,9 @@
     var text = s.kind === "inapp" ? "You're inside " + s.app + ". Open this page in " + (IOS ? "Safari" : "Chrome") + " first, then add it."
       : s.kind === "prompt" ? "One tap, and it opens like an app, straight on your own page."
       : "Two taps, and it opens like an app, straight on your own page.";
-    var c = el("div", { id: "m7i-card", role: "dialog", "aria-label": "Put Client Studio on your phone" },
+    var c = el("div", { id: "m7i-card", role: "dialog", "aria-label": "Put Studio on your phone" },
       el("div", { class: "m7i-top" }, el("img", { src: "assets/studio-icon-192.png", alt: "" }),
-        el("div", {}, el("b", { text: "Put Client Studio on your phone" }), el("p", { text: text }))),
+        el("div", {}, el("b", { text: "Put Studio on your phone" }), el("p", { text: text }))),
       el("div", { class: "m7i-row" },
         el("button", { type: "button", class: "m7i-go", text: main, onclick: function () { closeAll(); open(); } }),
         s.kind === "inapp" ? el("button", { type: "button", class: "m7i-soft", text: "Copy my link", onclick: function (e) { copyLink(e.currentTarget); } }) : null,
