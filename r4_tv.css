@@ -289,3 +289,19 @@ body.r4 .r4ws-sessions .r4ws-sfil2 .r4p-fchip { height: 28px; padding: 0 11px; f
 /* Lee, 2 Dec 2026: the client pills start on their own row, under Claude and Astra / Claude / Astra */
 body.r4 .r4ws-fsep { flex: 0 0 100%; width: 100%; height: 0; margin: 0; }
 body.r4 .r4ws-sessions .r4ws-frame { height: calc(100vh - 260px); min-height: 520px; }
+
+/* ---------- [round 7, Lee 2 Dec 2026] Home, Tasks and Sessions joined up ----------
+   Internal Home: the sessions that need Lee under "Needs you" (their own small heading), and a task's session as a
+   small label ("Claude · working") that opens the session's card. Colours are the Studio's own --r4p-* values, so day
+   and night follow. Nothing pure white or black. */
+body.r4 .r4ws-needs .r4ws-subh { margin: 4px 0 8px; }
+body.r4 .r4ws-needs .r4ws-subh ~ .r4ws-subh { margin-top: 18px; }
+body.r4 .r4ws-sessbox .r4ws-rt b { -webkit-line-clamp: 2; }
+body.r4 .r4ws-rt small .r4ws-spill { margin-left: 2px; }
+body.r4 .r4ws-spill { display: inline-flex; align-items: center; height: 20px; padding: 0 8px; border: 0; border-radius: 99px; vertical-align: 1px;
+  font: inherit; font-size: 11.5px; font-weight: 600; line-height: 1; cursor: pointer; background: var(--r4p-sel); color: var(--r4p-ink2); }
+body.r4 .r4ws-spill:hover { text-decoration: underline; text-underline-offset: 2px; }
+body.r4 .r4ws-spill:focus-visible { outline: 2px solid var(--r4p-ink); outline-offset: 1px; }
+body.r4 .r4ws-sp-needs { background: var(--r4p-wait-bg); color: var(--r4p-wait); }
+body.r4 .r4ws-sp-working { background: var(--r4p-sch-bg); color: var(--r4p-sch); }
+body.r4 .r4ws-sp-finished { background: var(--r4p-pub-bg); color: var(--r4p-pub); }

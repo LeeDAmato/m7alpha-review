@@ -1305,7 +1305,7 @@
   function wsRow(o) {
     return E("div", { class: "r4ws-row" + (o.cls ? " " + o.cls : ""), "data-task": o.task != null ? String(o.task) : null, "data-client": o.client || null },
       E("span", { class: "r4ws-dot", style: `background:${wsColour(o.colour)}`, "aria-hidden": "true" }),
-      E("span", { class: "r4ws-rt" }, E("b", { text: o.what }), o.sub ? E("small", { text: o.sub }) : null),
+      E("span", { class: "r4ws-rt" }, E("b", { text: o.what }), o.sub || o.pill ? E("small", {}, o.sub || "", o.pill || null) : null),
       o.mark || null,
       E("button", { type: "button", class: "r4p-btn r4p-sm" + (o.main ? " r4p-dark" : ""), onclick: o.act, "aria-label": o.label || o.btn + ": " + o.what }, o.btn));
   }
@@ -1381,9 +1381,40 @@
       WS.newsAll ? "Show the first 6" : `Show all ${rows.length}`));
     host.append(box);
   }
+  // [round 7, Lee 2 Dec 2026] the sessions that need Lee, under "Needs you" on Internal Home: the Sessions button's own rule
+  // (sessNeedsList), the board's own headline, how long each has waited, the longest wait first; the first 6, then
+  // "See all N in Sessions". sd null = the board could not be read: one quiet line, and the rest of Home is unchanged.
+  function wsSessNeeds(sd) {
+    if (!sd) return { n: null, nodes: [wsOneLine("The sessions could not be read just now. They will show here when they can.")] };
+    const list = sessNeedsList(sd.rows, sd.replies, Date.now()).slice()
+      .sort((a, b) => new Date(sessWhen(a) || 0) - new Date(sessWhen(b) || 0) || String(a.client || "").localeCompare(String(b.client || "")));
+    if (!list.length) return { n: 0, nodes: [] };
+    const row = (r) => {
+      const w = sessWait(sessWhen(r)), client = r.client && r.client !== "General" ? r.client : "No client", what = sessHeadline(r);
+      const el = wsRow({ cls: "r4ws-sessrow", colour: client, what, sub: `${client} · ${sessAgent(r.id, r.kind)}`,
+        mark: w ? wsMark(w.m < 1 ? "Just now" : "Waiting " + w.text, w.m >= 1440 ? "chg" : w.m >= 120 ? "wait" : "plan") : null,
+        btn: "Open", main: true, act: () => openSessionCard(r.id), label: `Open the session: ${client}, ${what}` });
+      el.dataset.sess = r.id; return el;
+    };
+    const box = wsBox(list.slice(0, 6).map(row), "r4ws-big r4ws-sessbox");
+    if (list.length > 6) box.append(E("button", { type: "button", class: "r4p-link r4ws-more r4ws-sessall", onclick: () => {
+      try { localStorage.setItem(SFKEY, JSON.stringify({ state: "needs", client: "", agent: "" })); } catch (e) {}
+      wsGo("sessions"); } }, `See all ${list.length} in Sessions`));
+    return { n: list.length, nodes: [E("h3", { class: "r4ws-h3 r4ws-subh", text: "Sessions waiting on you" }), box] };
+  }
+  // a task's session, as a small label that opens the session's card: "Claude · working" from the board when it can be
+  // read, else the session's name (setup_41; a task with no session has none)
+  function wsSessPill(t) {
+    if (!t || !t.session_id) return null;
+    const i = sessInfo(t.session_id, t.session_name);
+    return E("button", { type: "button", class: "r4ws-spill r4ws-sp-" + (i.state || "name"), "data-sess": t.session_id,
+      title: "Open the session" + (t.session_name ? ": " + t.session_name : ""), "aria-label": `Open the session: ${i.text}`,
+      onclick: (e) => { e.stopPropagation(); openSessionCard(t.session_id); } }, i.text);
+  }
   function wsHome(root) {
     const hr = new Date().getHours(), hello = hr < 12 ? "Good morning" : hr < 18 ? "Good afternoon" : "Good evening";
     const newsP = wsNews();
+    const sessP = Promise.race([sessRead(), new Promise((ok) => setTimeout(() => ok(null), 6000))]);
     const td = new Date();
     const sub = E("p", { class: "r4p-sub", text: "Reading today's work…" });
     root.append(E("div", { class: "r4p-top" }, E("div", {}, E("h1", { class: "r4p-h1", text: hello + (TEAM.me ? ", " + TEAM.me : "") }), sub),
@@ -1393,42 +1424,61 @@
     const newsSec = E("section", { class: "r4ws-sec r4ws-news", "aria-label": "New from clients" }, E("h2", { class: "r4ws-h" }, "New from clients"),
       E("div", { class: "r4ws-newsbody" }, wsOneLine("Reading what clients said and ticked…")));
     newsP.then((rows) => { if (newsSec.isConnected || body.isConnected) wsNewsFill(newsSec, rows); });
-    wsOverview().then((d) => {
+    Promise.all([wsOverview(), sessP]).then(([d, sd]) => {
       if (!body.isConnected) return;
-      if (!d) { sub.textContent = "Today across every client."; body.replaceChildren(wsYesSec(null), wsCalm("This arrives with the next update."), newsSec); return; }
+      const SN = wsSessNeeds(sd);
+      if (!d) {
+        sub.textContent = SN.n ? nw(plural(SN.n, "session needs you", "sessions need you") + ".") : "Today across every client.";
+        body.replaceChildren(wsYesSec(null),
+          SN.nodes.length ? E("section", { class: "r4ws-sec r4ws-needs", "aria-label": "Needs you" }, E("h2", { class: "r4ws-h", text: "Needs you" }), ...SN.nodes) : "",
+          wsCalm("This arrives with the next update."), newsSec);
+        return;
+      }
       const yes = Array.isArray(d.waiting_yes) ? d.waiting_yes.filter((y) => y && y.id != null) : null;
       const cl = wsArr(d.clients).filter((c) => c && c.name), T = d.tasks || {}, ok = (t) => t && t.id != null;
       const inProg = wsArr(T.in_progress).filter(ok), late = wsArr(T.late).filter(ok), today = wsArr(T.due_today).filter(ok), week = wsArr(T.due_week).filter(ok);
       const done = wsArr(T.done_today).filter(ok), waitC = wsArr(T.waiting_client).filter(ok);
       const ir = cl.filter((c) => wsN(c.internal_review)).sort((a, b) => wsN(b.internal_review) - wsN(a.internal_review) || a.name.localeCompare(b.name));
       const irN = ir.reduce((a, c) => a + wsN(c.internal_review), 0);
-      const parts = [yes && yes.length ? `${plural(yes.length, "thing waits", "things wait")} on your yes` : "",
+      // [round 7, setup_41] tasks a session has finished its part of: "Ready for you" (null before setup_41: nothing shows)
+      const ready = Array.isArray(T.ready) ? T.ready.filter(ok) : [];
+      const readyIds = new Set(ready.map((t) => t.id));
+      const parts = [SN.n ? plural(SN.n, "session needs you", "sessions need you") : "",
+        yes && yes.length ? `${plural(yes.length, "thing waits", "things wait")} on your yes` : "",
+        ready.length ? `${plural(ready.length, "task is", "tasks are")} ready for you` : "",
         inProg.length ? plural(inProg.length, "task", "tasks") + " in progress" : "", late.length ? `${late.length} late` : "",
         irN ? `${plural(irN, "piece waits", "pieces wait")} for you across ${plural(ir.length, "client", "clients")}` : ""].filter(Boolean);
       sub.textContent = nw(parts.length ? parts.join(", ").replace(/^./, (x) => x.toUpperCase()) + "." : "Nothing is in progress, nothing is late and nothing waits for you. A quiet day.");
       wsYesBadge(yes);
 
       // 1. Needs you: the pieces only you can clear, then your own late tasks, then your own tasks due today
-      const myLate = late.filter(wsMine).sort((a, b) => String(a.due_on).localeCompare(String(b.due_on))), myToday = today.filter(wsMine);
+      const myLate = late.filter(wsMine).filter((t) => !readyIds.has(t.id)).sort((a, b) => String(a.due_on).localeCompare(String(b.due_on))), myToday = today.filter(wsMine).filter((t) => !readyIds.has(t.id));
       const needs = [
         ...ir.map((c) => { const n = wsN(c.internal_review), age = wsAge(c.internal_review_since);
           return wsRow({ colour: c.code || c.name, client: c.code, what: `${c.name} · ${plural(n, "piece", "pieces")} to review`, sub: age != null ? `Waiting ${wsDays(age)}` : "In Internal review",
             mark: age != null ? wsWaitMark(age) : null, btn: "Review", main: true, act: () => wsOpenClient(c.code, "internal"), label: `Review ${c.name}'s ${plural(n, "piece", "pieces")}` }); }),
+        // [round 7] a task whose session has done its part: it waits on Lee, so it is here and not under Moving
+        ...ready.map((t) => { const age = wsAge(t.ready_at);
+          return wsTaskRow(t, { cls: "r4ws-readyrow", sub: [wsCl(t), wsWork(t), age ? `ready for ${wsDays(age)}` : ""].filter(Boolean).join(" · ") + (t.session_id ? " · " : ""),
+            pill: wsSessPill(t), mark: wsMark("Ready for you", "rev"), main: true }); }),
         ...myLate.map((t) => wsTaskRow(t, { sub: wsCl(t), mark: wsDueMark(t) })),
         ...myToday.map((t) => wsTaskRow(t, { sub: wsCl(t), mark: wsMark("Today", "wait") }))];
+      // sessions first (each is stopped until Lee answers), under their own heading; then pieces and tasks as before
       const needsSec = E("section", { class: "r4ws-sec r4ws-needs", "aria-label": "Needs you" }, E("h2", { class: "r4ws-h", text: "Needs you" }),
-        needs.length ? wsBox(needs, "r4ws-big") : wsOneLine("Nothing needs you right now."));
+        ...SN.nodes,
+        SN.n && needs.length ? E("h3", { class: "r4ws-h3 r4ws-subh", text: "Pieces and tasks" }) : null,
+        needs.length ? wsBox(needs, "r4ws-big") : SN.n ? null : wsOneLine("Nothing needs you right now."));
 
       // 2. Moving: in progress now, by person; then one "Due" list (late first, then by date)
       const byWho = new Map(); inProg.forEach((t) => { const k = String(t.assignee || "Not given to anyone").trim(); if (!byWho.has(k)) byWho.set(k, []); byWho.get(k).push(t); });
       const who = [...byWho].sort((a, b) => (wsMine(a[1][0]) ? -1 : 0) - (wsMine(b[1][0]) ? -1 : 0) || a[0].localeCompare(b[0]));
       const moving = who.length ? E("div", { class: "r4ws-people" }, ...who.map(([k, ts]) => E("div", { class: "r4ws-person" }, E("h3", { class: "r4ws-ph", text: `${k} · ${ts.length}` }),
-        wsBox(ts.map((t) => wsTaskRow(t, { sub: [wsCl(t), wsWork(t), wsN(t.time_minutes) ? wsMin(t.time_minutes) + " so far" : wsSince(t.started_at), t.due_on ? "due " + dayLabel(String(t.due_on).slice(0, 10)) : ""].filter(Boolean).join(" · "),
-          mark: t.due_on && wsDayN(t.due_on) < 0 ? wsDueMark(t) : null })))))) : wsOneLine("Nothing is in progress right now.");
-      const seen = new Set(), due = [];
-      [...late, ...today, ...week].forEach((t) => { if (!seen.has(t.id)) { seen.add(t.id); due.push(t); } });
+        wsBox(ts.map((t) => wsTaskRow(t, { sub: [wsCl(t), wsWork(t), wsN(t.time_minutes) ? wsMin(t.time_minutes) + " so far" : wsSince(t.started_at), t.due_on ? "due " + dayLabel(String(t.due_on).slice(0, 10)) : ""].filter(Boolean).join(" · ") + (t.session_id ? " · " : ""),
+          pill: wsSessPill(t), mark: t.due_on && wsDayN(t.due_on) < 0 ? wsDueMark(t) : null })))))) : wsOneLine("Nothing is in progress right now.");
+      const seen = new Set(readyIds), due = [];          // [round 7] a Ready task is under Needs you, not in Due
+      [...late, ...today, ...week].forEach((t) => { if (!seen.has(t.id) && t.status !== "ready") { seen.add(t.id); due.push(t); } });
       due.sort((a, b) => ((wsDayN(a.due_on) ?? 99) < 0 ? 0 : 1) - ((wsDayN(b.due_on) ?? 99) < 0 ? 0 : 1) || String(a.due_on || "9999").localeCompare(String(b.due_on || "9999")));
-      const dueRows = (n) => due.slice(0, n).map((t) => wsTaskRow(t, { sub: [wsCl(t), wsWork(t), t.assignee || ""].filter(Boolean).join(" · "), mark: wsDueMark(t) }));
+      const dueRows = (n) => due.slice(0, n).map((t) => wsTaskRow(t, { sub: [wsCl(t), wsWork(t), t.assignee || ""].filter(Boolean).join(" · ") + (t.session_id ? " · " : ""), pill: wsSessPill(t), mark: wsDueMark(t) }));
       const dueBox = wsBox(dueRows(WS.dueAll ? due.length : 8), "r4ws-due");
       if (due.length > 8) dueBox.append(E("button", { type: "button", class: "r4p-link r4ws-more", onclick: () => { WS.dueAll = !WS.dueAll; dueBox.replaceChildren(...dueRows(WS.dueAll ? due.length : 8), dueBox.lastChild); dueBox.lastChild.textContent = WS.dueAll ? "Show the first 8" : `Show all ${due.length}`; } },
         WS.dueAll ? "Show the first 8" : `Show all ${due.length}`));
@@ -1473,12 +1523,12 @@
       const health = (c) => {
         const longest = Math.max(waitDays.get(c.code) || 0, waitDays.get(c.name) || 0, wsAge(c.client_review_since) ?? 0, wsAge(c.internal_review_since) ?? 0);
         if (wsN(c.tasks_late) || longest >= 10) return { r: 0, t: "Needs attention", tone: "chg" };
-        if (wsN(c.internal_review)) return { r: 1, t: "Waiting on you", tone: "wait" };
+        if (wsN(c.internal_review) || wsN(c.tasks_ready)) return { r: 1, t: "Waiting on you", tone: "wait" };
         if (wsN(c.client_review) || wsN(c.tasks_waiting_client)) return { r: 1, t: "Waiting on them", tone: "wait" };
         return { r: 2, t: "On track", tone: "pub" };
       };
       const rows = cl.map((c) => ({ c, h: health(c) })).sort((a, b) => a.h.r - b.h.r || wsN(b.c.internal_review) - wsN(a.c.internal_review) || a.c.name.localeCompare(b.c.name));
-      const counts = (c) => [[wsN(c.internal_review), "for you"], [wsN(c.client_review), "with them"], [wsN(c.wip), "in progress"], [wsN(c.tasks_open), wsN(c.tasks_open) === 1 ? "open task" : "open tasks"], [wsN(c.tasks_late), "late"]]
+      const counts = (c) => [[wsN(c.internal_review), "for you"], [wsN(c.tasks_ready), "ready for you"], [wsN(c.client_review), "with them"], [wsN(c.wip), "in progress"], [wsN(c.tasks_open), wsN(c.tasks_open) === 1 ? "open task" : "open tasks"], [wsN(c.tasks_late), "late"]]
         .filter(([n]) => n).map(([n, w]) => `${n} ${w}`).join(" · ") || "Nothing open";
       // [setup_40] the Internal row has no studio of its own (no link anyone uses): its line opens the workspace's Tasks
       const glance = rows.length ? E("div", { class: "r4p-card r4ws-glance" }, ...rows.map(({ c, h }) => E("button", { type: "button", class: "r4ws-grow", "data-client": c.code, onclick: () => (c.internal ? wsGo("tasks") : wsOpenClient(c.code)),
@@ -1614,7 +1664,11 @@
           E("button", { type: "button", class: "r4p-btn r4ws-sact", "data-act": "mig", title: "Move work between the two Claude accounts", onclick: call("openMig") }, E("span", { class: "r4ws-plus", "aria-hidden": "true", text: "⇄" }), "Migration"))),
       E("div", { class: "r4p-filters r4ws-sfil", role: "group", "aria-label": "Show" }),
       E("div", { class: "r4p-filters r4ws-sfil2", role: "group", "aria-label": "Assistant and client" }));
-    const f = E("iframe", { class: "r4ws-frame", src: "sessions?embed=studio", title: "Your sessions" });
+    // [round 7] a session's card asked for (Home's "Open", a task's "Open the session"): ?card=<board id> on the board
+    let card = WS.sessCard || null; WS.sessCard = null;
+    try { const q = new URLSearchParams(location.search); if (!card && q.get("card")) card = q.get("card");
+      if (q.has("card")) { q.delete("card"); history.replaceState(history.state, "", location.pathname + "?" + q.toString() + location.hash); } } catch (e) {}
+    const f = E("iframe", { class: "r4ws-frame", src: "sessions?embed=studio" + (card ? "&card=" + encodeURIComponent(card) : ""), title: "Your sessions" });
     // anything that leaves the board opens in this window, not inside the frame: its links get target _top, and a page
     // change the board makes by itself is followed
     f.addEventListener("load", () => {
@@ -1643,7 +1697,9 @@
   // them), at most once a minute, and counts them with the board's rule for "needs you" (onWall in sessions.html):
   // a question, a permission, out of usage or a "needs" line not cleared since its turn, an answer to Lee's reply, or a
   // reply not gone out after 3 minutes; hidden and closed cards left out. Kept in step with sessions.html by a test.
-  function sessNeedsCount(rows, replies, now) {
+  // [round 7] the same rule gives the list of those sessions too (Internal Home's "Needs you" lists them): one rule, here.
+  function sessNeedsCount(rows, replies, now) { return sessNeedsList(rows, replies, now).length; }
+  function sessNeedsList(rows, replies, now) {
     const T = (x) => new Date(x || 0).getTime();
     const last = new Map();
     (replies || []).forEach((x) => { if (!x || !x.board_id || /-report$/.test(x.kind || "") || /^(astra|claude)-(new|start)$/.test(x.kind || "")) return;
@@ -1660,20 +1716,80 @@
         return !dismissed;
       }
       return r.state !== "busy" && (r.state === "approval" || r.state === "needs" || r.state === "stopped") && !dismissed;
-    }).length;
+    });
+  }
+  // [round 7] one read of the board's two tables, shared by the Sessions button, Internal Home and the task sheet's
+  // session labels: at most once a minute, as the signed-in team. null = it could not be read (Home says so quietly).
+  function sessRead(force) {
+    if (!teamOn() || !TEAM.sb) return Promise.resolve(null);
+    if (!force && WS.sessP && Date.now() - (WS.sessReadAt || 0) < 60000) return WS.sessP;
+    WS.sessReadAt = Date.now();
+    const since = new Date(Date.now() - 2 * 864e5).toISOString();
+    WS.sessP = Promise.all([TEAM.sb.from("session_board").select("id,kind,state,client,title,needs,recap,account,hidden,hidden_at,dismissed_at,turn_ended_at,last_activity"),
+      TEAM.sb.from("session_replies").select("board_id,kind,status,created_at").gte("created_at", since).order("created_at")]).then(([a, b]) => {
+      if (!a || a.error || !Array.isArray(a.data)) { WS.sess = null; return null; }
+      WS.sess = { rows: a.data, replies: b && !b.error && Array.isArray(b.data) ? b.data : [], at: Date.now() };
+      try { dispatchEvent(new CustomEvent("m7sessions")); } catch (e) {}
+      return WS.sess;
+    }, () => { WS.sess = null; return null; });
+    return WS.sessP;
   }
   function wsSessCount(force) {
     if (!teamOn() || !TEAM.sb) return;
     if (!force && (WS.sessBusy || Date.now() - (WS.sessAt || 0) < 60000)) return;
     WS.sessBusy = true;
-    const since = new Date(Date.now() - 2 * 864e5).toISOString();
-    Promise.all([TEAM.sb.from("session_board").select("id,kind,state,hidden,hidden_at,dismissed_at,turn_ended_at,last_activity"),
-      TEAM.sb.from("session_replies").select("board_id,kind,status,created_at").gte("created_at", since).order("created_at")]).then(([a, b]) => {
+    sessRead(force).then((d) => {
       WS.sessBusy = false;
-      if (!a || a.error || !Array.isArray(a.data) || (sessFrame() && WS.board && WS.board.signedIn)) return;      // the board's own count wins
-      WS.sessN = sessNeedsCount(a.data, b && !b.error ? b.data : [], Date.now()); WS.sessAt = Date.now(); sessBadge();
+      if (!d || (sessFrame() && WS.board && WS.board.signedIn)) return;      // the board's own count wins
+      WS.sessN = sessNeedsCount(d.rows, d.replies, Date.now()); WS.sessAt = Date.now(); sessBadge();
     }, () => { WS.sessBusy = false; });
   }
+  // what a session needs from Lee, in one line: the board's own headline ("What it needs from you": its needs line
+  // without the account tag a stopped card carries), else the first sentence of its summary, else its title
+  const SESS_TAG = /\s*\[(EventWorks|Personal) (\w*)\]$/;
+  function sessHeadline(r) {
+    let t = String(r.needs || "").replace(SESS_TAG, "").trim();
+    if (!t) { t = (String(r.recap || "").split(/(?<=[.!?:])\s+|\s+[-–•]\s+/)[0] || "").trim(); if (t.length > 110) t = t.slice(0, 109).replace(/\s+\S*$/, "") + "…"; }
+    if (!t) t = String(r.title || "It needs you").trim();
+    return t.charAt(0).toUpperCase() + t.slice(1);
+  }
+  const sessAgent = (id, kind) => (kind === "astra" || /^astra:/.test(String(id || "")) ? "Astra" : "Claude");
+  const sessWhen = (r) => r.turn_ended_at || r.last_activity || null;
+  const sessWait = (iso) => { const m = iso ? Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 60000)) : null; if (m == null || isNaN(m)) return null;
+    return { m, text: m < 1 ? "just now" : m < 60 ? `${m} min` : m < 1440 ? `${Math.floor(m / 60)} h` : wsDays(Math.floor(m / 1440)) }; };
+  // a session's state for a task's label: "needs you" (the rule above), "working" (busy now), "finished" (anything else,
+  // or no longer on the board: archived). null = the board could not be read: the label shows the session's name only.
+  function sessInfo(id, name) {
+    const agent = sessAgent(id), d = WS.sess;
+    if (!id || !d) return { agent, state: null, text: name || agent, known: false };
+    const r = d.rows.find((x) => x && x.id === id);
+    let state = "finished";
+    if (r) {
+      if (sessNeedsList([r], d.replies, Date.now()).length) state = "needs";
+      else if (r.state === "busy") state = "working";
+    }
+    return { agent, state, text: agent + " · " + ({ needs: "needs you", working: "working", finished: "finished" })[state], known: true, title: name || "" };
+  }
+  // the session's card on the Sessions page: in place when we are in the workspace, else the workspace opens on it
+  function openSessionCard(id) {
+    if (!id) return;
+    try { if (window.M7Tasks && typeof M7Tasks.closeTask === "function") M7Tasks.closeTask(); } catch (e) {}
+    if (wsOn()) {
+      if (wsPage() === "sessions" && sessFrame()) { try { const B = sessFrame().contentWindow.BOARD; if (B && B.focus && B.focus(id)) return; } catch (e) {} }
+      WS.sessCard = id;
+      if (wsPage() === "sessions") { const app = document.getElementById("app"); const cur = app && app.querySelector(":scope > .r4ws-page"); if (cur) cur.dataset.ws = ""; }
+      return wsGo("sessions");
+    }
+    let name = ""; try { name = String(S.data.client.name || ""); } catch (e) {}
+    wsStore("m7r-ws-back", { search: location.search, name });
+    wsStore("m7r-ws", "internal"); try { wsStore("m7r-ws-c", S.code); } catch (e) {}
+    location.search = "?c=" + encodeURIComponent(S.code) + "&ws=internal&page=sessions&card=" + encodeURIComponent(id);
+  }
+  window.M7Sessions = { read: sessRead, info: sessInfo, open: openSessionCard, needs: (d) => (d ? sessNeedsList(d.rows, d.replies, Date.now()) : []), headline: sessHeadline };
+  addEventListener("m7sessions", () => {          // a fresh read: Home's task labels take the new states in place
+    document.querySelectorAll(".r4ws-spill[data-sess]").forEach((b) => { const i = sessInfo(b.dataset.sess, (b.title || "").replace(/^Open the session:?\s*/, ""));
+      b.textContent = i.text; b.className = "r4ws-spill r4ws-sp-" + (i.state || "name"); b.setAttribute("aria-label", "Open the session: " + i.text); });
+  });
   setInterval(() => { try { if (!document.hidden) wsSessCount(); } catch (e) {} }, 30000);
   function sessBadge() {
     document.querySelectorAll("#sidenav .r4tv-sess").forEach((a) => {

@@ -161,6 +161,8 @@
       work: done ? "done" : (t.work_status || ""), startedAt: t.started_at || null, minutes: Number(t.time_minutes || 0), timerAt: t.timer_started_at || null,
       // round 3 (revised setup_40): the timer's last beat, the piece of work, archived
       beatAt: t.timer_last_beat_at || null, beats: "timer_last_beat_at" in t, workId: t.work_id || null, archived: !!t.archived_at, updatedAt: t.updated_at || null,
+      // round 7 (setup_41), ours only: the session working on it (its board id and a short name), and when it became Ready
+      sessionId: t.session_id || null, sessionName: t.session_name || null, readyAt: t.ready_at || null,
     };
   }
   const teamTasks = () => (st.view === "all" ? ((st.all && st.all.tasks) || []) : ((st.team && st.team.tasks) || []));
@@ -176,7 +178,28 @@
     if (st.view === "all") return ((st.all && st.all.people) || []).filter((p) => (p.client_ids || []).includes(r.clientId));
     return (st.team && st.team.people) || [];
   }
-  const WORK = { "": "Not started", in_progress: "In progress", done: "Done" };
+  // round 7 (setup_41): "Ready for you" = the session did its part and the task waits on Lee. Offered only once the
+  // database knows it (st.s41: our tasks carry session_id); before that the Status box is exactly as it was.
+  const WORK = { "": "Not started", in_progress: "In progress", ready: "Ready for you", done: "Done" };
+  const workOpts = (r) => Object.entries(WORK).filter(([v]) => v !== "ready" || st.s41 || (r && r.work === "ready"));
+  // the session on a task, as a small label: "Claude · working" / "Astra · needs you" / "… · finished" from the board
+  // (window.M7Sessions, r4_tv.js) when it can be read, else the session's name. A click opens its card on Sessions.
+  const sessText = (id, name) => { try { if (window.M7Sessions && typeof M7Sessions.info === "function") return M7Sessions.info(id, name); } catch (e) {}
+    return { text: name || "Session", state: null }; };
+  const openSess = (id) => { try { if (window.M7Sessions && typeof M7Sessions.open === "function") M7Sessions.open(id); } catch (e) {} };
+  function sessPill(r, ctx, big) {
+    const i = sessText(r.sessionId, r.sessionName);
+    return ctx.h("button", { type: "button", class: "tk-sess tk-sess-" + (i.state || "name") + (big ? " tk-sess-big" : ""), "data-sess": r.sessionId, "data-name": r.sessionName || "",
+      title: "Open the session" + (r.sessionName ? ": " + r.sessionName : ""), "aria-label": "Open the session: " + i.text,
+      onclick: (e) => { e.stopPropagation(); openSess(r.sessionId); } }, i.text);
+  }
+  addEventListener("m7sessions", () => {          // the board was read again: the labels on the page take its states
+    document.querySelectorAll(".tk-sess[data-sess]").forEach((b) => { const i = sessText(b.dataset.sess, b.dataset.name);
+      b.textContent = i.text; b.setAttribute("aria-label", "Open the session: " + i.text);
+      b.className = "tk-sess tk-sess-" + (i.state || "name") + (b.classList.contains("tk-sess-big") ? " tk-sess-big" : ""); });
+  });
+  let sessAsked = 0;
+  const askSessions = () => { if (Date.now() - sessAsked < 30000) return; sessAsked = Date.now(); try { if (window.M7Sessions && M7Sessions.read) M7Sessions.read(); } catch (e) {} };
   function fmtMin(m) { m = Math.round(Number(m) || 0); if (m <= 0) return ""; const hh = Math.floor(m / 60), mm = m % 60; return hh ? hh + "h" + (mm ? " " + mm + "m" : "") : mm + "m"; }
   function parseMin(t) {          // "1h 30m", "45m", "1.5h", "90", "1:30" -> minutes; "" -> 0; anything else -> null
     const s = String(t || "").trim().toLowerCase().replace(/\s+/g, " ").replace(/minutes?|mins?/g, "m").replace(/hours?|hrs?/g, "h");
@@ -224,12 +247,14 @@
       once("w|" + code, () => call(ctx, "studio_works", { p_client_code: code })).then((x) => (x && Array.isArray(x.works) ? x.works : null), () => null)]);
     st.team = r; st.plus = !!r.plus;
     st.sheet = (r.tasks || []).some((t) => "work_status" in t) || !!r.sheet;
+    st.s41 = (r.tasks || []).some((t) => "session_id" in t);          // round 7: setup_41 has run
     st.works = st.sheet ? w : null; st.worksCode = code;
     return r;
   }
   async function loadAll(ctx) {          // setup_40: every client's tasks in one sheet (signed-in editors only)
     const r = await once("all", () => call(ctx, "studio_tasks_all", {}));
     st.all = r; st.plus = true; st.sheet = true;
+    st.s41 = (r.tasks || []).some((t) => "session_id" in t);          // round 7: setup_41 has run
     return r;
   }
   // the pieces of work the sheet showing now groups by (null = not there yet: the flat list, as before)
@@ -248,6 +273,7 @@
     const team = isTeam(ctx);
     return team
       ? [["client", "Waiting on the client", (r) => !r.done && r.forClient], ["ours", "With M7Alpha", (r) => !r.done && !r.forClient],
+         ...(st.s41 ? [["ready", "Ready for you", (r) => !r.done && r.work === "ready"]] : []),          // round 7 (setup_41)
          ["internal", "Internal", (r) => !r.done && r.internal], ["open", "All open", (r) => !r.done], ["done", "Done", (r) => r.done]]
       : [["yours", "Waiting on you", (r) => !r.done && r.forClient], ["ours", "With M7Alpha", (r) => !r.done && !r.forClient],
          ["open", "All open", (r) => !r.done], ["done", "Done", (r) => r.done]];
@@ -267,7 +293,7 @@
   }
   function sortRows(list) {
     const { by, dir } = st.sort;
-    const key = { client: (r) => (r.clientName || "~").toLowerCase(), work: (r) => ["in_progress", "", "done"].indexOf(r.work),
+    const key = { client: (r) => (r.clientName || "~").toLowerCase(), work: (r) => ["ready", "in_progress", "", "done"].indexOf(r.work),
       started: (r) => r.startedAt || "9999", done: (r) => r.doneAt || "9999", time: (r) => r.minutes + timerMin(r) }[by];
     return list.slice().sort((a, b) => {
       if (key) { const x = key(a), y = key(b); if (x !== y) return x < y ? -dir : dir; }
@@ -282,7 +308,8 @@
     if (by && by !== "due") {
       const m = new Map(), label = { client: (r) => r.clientName || "This client", status: (r) => WORK[r.work] || "Not started", person: (r) => r.whoName || "Nobody yet" }[by];
       list.forEach((r) => { const k = label(r); if (!m.has(k)) m.set(k, []); m.get(k).push(r); });
-      const keys = [...m.keys()].sort((a, b) => (by === "status" ? ["In progress", "Not started", "Done"].indexOf(a) - ["In progress", "Not started", "Done"].indexOf(b) : a.localeCompare(b)));
+      const SO = ["Ready for you", "In progress", "Not started", "Done"];
+      const keys = [...m.keys()].sort((a, b) => (by === "status" ? SO.indexOf(a) - SO.indexOf(b) : a.localeCompare(b)));
       return keys.map((k) => [k, sortRows(m.get(k))]);
     }
     if (doneView) return [["Done", list.slice().sort((a, b) => String(b.doneAt || "").localeCompare(String(a.doneAt || "")))]];
@@ -401,6 +428,7 @@
   function draw(el, ctx) {
     useView(el);
     const h = ctx.h, team = isTeam(ctx), name = clientName(ctx), all = rows(ctx);
+    if (team && st.s41 && all.some((r) => r.sessionId)) askSessions();          // round 7: the sessions' states for the labels
     st.filter = pickFilter(ctx, all);
     if (st.mine == null) st.mine = sget("mine", true);
     const base = mineOn(ctx) ? all.filter(isMine) : all;
@@ -493,7 +521,7 @@
           try { await call(ctx, "studio_task_emails", { p_token: ctx.token, p_client_code: ctx.code, p_off: !st.emailsOff }); st.emailsOff = !st.emailsOff;
                 say(ctx, st.emailsOff ? "Done. No more task emails." : "Task emails are back on."); draw(el, ctx); } catch (e) { sorry(ctx, e); } } })));
     }
-    const page = h("div", { class: "tk-page" + (team ? " tk-teamside" : "") + (team && st.sheet ? " tk-sheetpage" : "") + (allView ? " tk-allpage" : "") }, head, add, h("div", { class: "tk-bar" }, fbar, tools), house, body, ...extra.filter(Boolean));
+    const page = h("div", { class: "tk-page" + (team ? " tk-teamside" : "") + (team && st.sheet ? " tk-sheetpage" : "") + (allView ? " tk-allpage" : "") + (team && st.s41 ? " tk-s41" : "") }, head, add, h("div", { class: "tk-bar" }, fbar, tools), house, body, ...extra.filter(Boolean));
     el.replaceChildren(page);
     if (st.win && !st.win.el.isConnected) { st.win.el = el; st.win.ctx = ctx; }     // the host drew the page afresh
     if (st.focus) {
@@ -515,6 +543,7 @@
       const empty = st.q || st.who || st.lateOnly ? "No task matches. Try clearing the search."
         : st.filter === "yours" ? "Nothing waits on you right now." : st.filter === "client" ? "Nothing waits on the client right now."
         : st.filter === "ours" ? "Nothing open with M7Alpha right now." : st.filter === "internal" ? "No internal tasks open."
+        : st.filter === "ready" ? "Nothing is ready for you right now."
         : st.filter === "done" ? "Nothing done yet." : "No open tasks.";
       return [h("div", { class: "tk-list" }, h("p", { class: "tk-empty", text: empty }))];
     }
@@ -572,6 +601,7 @@
     if (n) bits.push(h("span", { class: "tk-c", text: n + (n === 1 ? " comment" : " comments") }));
     if (r.repeat) bits.push(h("span", { class: "tk-c", text: REPEAT[r.repeat] || "" }));
     if (isTeam(ctx)) {
+      if (st.s41 && r.sessionId) bits.push(sessPill(r, ctx));          // round 7: the session on it
       if (r.workId && !st.inGroup && workName(r)) bits.push(h("span", { class: "tk-tag tk-worktag", text: workName(r) }));
       if (r.archived) bits.push(h("span", { class: "tk-tag", text: "Archived" }));
       if (r.internal) bits.push(h("span", { class: "tk-tag ours", text: "Internal" }));
@@ -645,7 +675,7 @@
   function workCell(r, el, ctx) {
     const h = ctx.h;
     const sel = h("select", { class: "tk-input tk-sm tk-worksel tk-w-" + (r.work || "none"), "aria-label": "Status of " + r.title },
-      ...Object.entries(WORK).map(([v, l]) => h("option", { value: v, text: l, selected: r.work === v })));
+      ...workOpts(r).map(([v, l]) => h("option", { value: v, text: l, selected: r.work === v })));
     sel.addEventListener("change", () => {
       if (sel.value === "done") return setDone(r, true, el, ctx);
       if (r.done) return setDone(r, false, el, ctx).then(() => sel.value === "in_progress" && saveField(r, { work_status: "in_progress" }, el, ctx));
@@ -854,6 +884,16 @@
     requestAnimationFrame(() => (value ? grid.querySelector(".tk-dpd.on") : inp)?.focus());
     return dpOpen;
   }
+  // round 7 (setup_41): take the session off a task (studio_task_session, p_clear). The session itself is not touched.
+  async function detachSess(r, el, ctx) {
+    if (!(await ctx.confirm(`Take the session off “${r.title}”? The session carries on; this task just stops showing it.`, "Take it off"))) return false;
+    try {
+      await call(ctx, "studio_task_session", { p_task: r.id, p_clear: true });
+      await reload(ctx); draw(el, ctx); renderWin(true);
+      say(ctx, "The session is no longer shown on this task.");
+      return true;
+    } catch (e) { say(ctx, "That didn't save: " + (e.message || e)); return false; }
+  }
   async function saveField(r, patch, el, ctx) {
     useView(el);
     try {
@@ -1059,6 +1099,7 @@
       : h("h2", { class: "tk-wtitle", id: "tk-win-title", text: r.title });
     const chips = h("div", { class: "tk-wchips" }, r.clientName && st.view === "all" ? h("span", { class: "tk-tag", text: r.clientName }) : null, h("span", { class: "tk-st tk-st-" + stCls, text: stText }),
       team && r.internal ? h("span", { class: "tk-tag ours", text: "Internal" }) : null,
+      team && st.s41 && r.work === "ready" ? h("span", { class: "tk-tag tk-readytag", text: "Ready for you" }) : null,
       r.asked ? h("span", { class: "tk-tag asked", text: team ? "On their Review page" : "On your Review page" }) : null,
       team && r.since ? (() => { const d = Math.max(0, -dayDiff(String(r.since).slice(0, 10))); return h("span", { class: "tk-tag wait", text: d ? `Waiting on the client for ${days(d)}` : "Given to the client today" }); })() : null);
     const nav = h("div", { class: "tk-wnav" },
@@ -1117,6 +1158,14 @@
     // our sheet: status, started, completed, time taken and the timer (setup_40)
     if (team && st.sheet) {
       out.push(field("Status", workCell(r, el, ctx)));
+      // round 7 (setup_41): which session is on it, a link to its card, and taking it off
+      if (st.s41) {
+        out.push(r.sessionId
+          ? field("Session", h("div", { class: "tk-wsess" }, sessPill(r, ctx, true),
+              h("button", { type: "button", class: "tk-link tk-sessopen", text: "Open the session", onclick: () => openSess(r.sessionId) }),
+              !r.done ? h("button", { type: "button", class: "tk-link tk-sessoff", text: "Take it off", onclick: () => detachSess(r, el, ctx) }) : null))
+          : field("Session", h("span", { class: "tk-wv tk-muted", text: "No session on this task" })));
+      }
       const dt = (iso) => { if (!iso) return ""; const d = new Date(iso); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 16); };
       const started = h("input", { type: "datetime-local", class: "tk-input tk-sm tk-wsel", "aria-label": "Work started", value: dt(r.startedAt) });
       started.addEventListener("change", () => saveField(r, { started_at: started.value ? new Date(started.value).toISOString() : "" }, el, ctx));
@@ -1675,7 +1724,7 @@
     if (!ctx || !ctx.team || ctx.clientView) return Promise.resolve(null);
     return Promise.resolve().then(() => ctx.rpc("studio_internal_overview", {})).then((r) => (r && !r.error ? r : null), () => null);
   }
-  function setFilter(name) { st.filter = name === "ours" || name === "yours" || name === "open" || name === "done" || name === "client" || name === "internal" ? name : null; }
+  function setFilter(name) { st.filter = name === "ours" || name === "yours" || name === "open" || name === "done" || name === "client" || name === "internal" || name === "ready" ? name : null; }
 
   // ---------- tasks on the Calendar page (r4_pages.js draws it; we add a small marker per task, without editing it) ----------
   const MONTHS = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
@@ -1869,6 +1918,7 @@
     needPerson,                   // the one line for the shared link, with "I lost my link": other panels may reuse it
     answerBy: (d, ctx) => answerBy(ctx || {}, d),
     summary, openTask, menuCount, setFilter, parseDay, parseMin, fmtMin, renderAll, overview, datePicker: (a, v, f) => datePicker(a, v, f, hostCtx()),
+    closeTask: () => closeWin(),          // round 7: "Open the session" leaves the task window first
     roundTimer, beatNow: () => beat(), _act: () => { lastAct = Date.now(); },
     refreshCalendar: () => { cache.clear(); const g = calGrid(calRoot()); if (g) g._tkDone = false; decorateCalendar(); },
     _state: st,

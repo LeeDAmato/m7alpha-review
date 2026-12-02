@@ -523,3 +523,28 @@ body.r4.night .tk-wsteps > .tk-task.open { background: var(--r4-inner); }
   .tk-yesact, .tk-yesbtns { grid-column: 2; justify-content: flex-start; }
 }
 body.r4 .tk-yes .tk-yesname, body.r4 .tk-wname .tk-wt { font-weight: 800; }   /* Release 4 sets button text to its own weight */
+
+/* ---------- [round 7, Lee 2 Dec 2026, setup_41] the session on a task, and "Ready for you" (our side only) ----------
+   A small label beside the task ("Claude · working" / "Astra · needs you" / "Claude · finished", or the session's name
+   when the board can't be read); a click opens the session's card on the Sessions page. Nothing pure white or black. */
+.tk-sess { display: inline-flex; align-items: center; height: 22px; padding: 0 9px; border-radius: 999px; border: 1px solid #e6e1d6; background: #F4F1EC; color: var(--ink-2, #4a5557);
+  font: inherit; font-size: 12px; font-weight: 700; line-height: 1; cursor: pointer; white-space: nowrap; }
+.tk-sess:hover { text-decoration: underline; text-underline-offset: 2px; }
+.tk-sess:focus-visible { outline: 2px solid var(--r4-ink, #111214); outline-offset: 1px; }
+.tk-sess.tk-sess-needs { background: #fde9d9; color: #8a3d0c; border-color: #f3cfb3; }
+.tk-sess.tk-sess-working { background: #e3eefb; color: #1d4e89; border-color: #c4d8f1; }
+.tk-sess.tk-sess-finished { background: #e6f4d7; color: #365e12; border-color: #cfe5b6; }
+.tk-sess.tk-sess-big { height: 26px; font-size: 12.5px; }
+.tk-wsess { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.tk-worksel.tk-w-ready { background: #fbf3d0; color: #6b5200; border-color: #ecdc98; }
+.tk-tag.tk-readytag { color: #6b5200; background: #fbf3d0; border-color: #ecdc98; }
+body.r4.night .tk-sess { background: #2B2B2B; color: #C4C4C4; border-color: transparent; }
+body.r4.night .tk-sess.tk-sess-needs { background: var(--r4-wait-bg); color: var(--r4-wait); }
+body.r4.night .tk-sess.tk-sess-working { background: var(--r4-sch-bg); color: var(--r4-sch); }
+body.r4.night .tk-sess.tk-sess-finished { background: var(--r4-ok-bg); color: var(--r4-ok); }
+body.r4.night .tk-worksel.tk-w-ready, body.r4.night .tk-tag.tk-readytag { background: var(--r4-rev-bg); color: var(--r4-rev); border-color: transparent; }
+/* the Status column is a little wider once "Ready for you" can be chosen (laptop sheet only; before setup_41 unchanged) */
+@media (min-width: 900px) {
+  .tk-s41 .tk-thead.tk-g-sheet, .tk-s41 .tk-line.tk-g-sheet { grid-template-columns: 30px minmax(200px, 1fr) 116px 126px 76px 72px 86px 84px; }
+  .tk-s41 .tk-thead.tk-g-all, .tk-s41 .tk-line.tk-g-all { grid-template-columns: 30px minmax(180px, 1fr) 92px 116px 126px 76px 72px 86px 84px; }
+}
