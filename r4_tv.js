@@ -652,7 +652,7 @@
   function selToggle(id) { if (SEL.phase === "run") return; SEL.ids.has(id) ? SEL.ids.delete(id) : SEL.ids.add(id); if (SEL.phase !== "run") { SEL.phase = ""; SEL.result = null; } redraw(); }
   function selTop(list) {
     if (!canAct()) return [];
-    if (!SEL.on) return [E("button", { type: "button", class: "r4p-fchip r4tv-selb", onclick: selStart }, "Select")];
+    if (!SEL.on) return [E("button", { type: "button", class: "r4p-fchip r4tv-selb", onclick: selStart }, "Select multiple")];
     const all = list.map((i) => i.id), allOn = all.length && all.every((id) => SEL.ids.has(id));
     return [E("button", { type: "button", class: "r4p-fchip", disabled: SEL.phase === "run", onclick: () => { if (allOn) all.forEach((id) => SEL.ids.delete(id)); else all.forEach((id) => SEL.ids.add(id)); SEL.phase = ""; SEL.result = null; redraw(); } },
         allOn ? "Untick all in this stage" : TV.cs.stage === "all" ? "Select all shown" : "Select all in this stage"),
@@ -708,7 +708,15 @@
       onclick: async () => { if (await archiveSet(toArch, true)) { toArch.forEach((i) => SEL.ids.delete(i.id)); redraw(); } } }, `Archive${toArch.length < n ? " · " + toArch.length : ""}`));
     if (fromArch.length) acts.push(E("button", { type: "button", class: "r4p-btn", "data-act": "bulk-unarchive", disabled: !canAct(),
       onclick: async () => { if (await archiveSet(fromArch, false)) { fromArch.forEach((i) => SEL.ids.delete(i.id)); redraw(); } } }, `Bring back from archive${fromArch.length < n ? " · " + fromArch.length : ""}`));
-    if (n && !kinds.length && !toArch.length && !fromArch.length) why.push("None of the actions fits these pieces at their stage.");
+    // [2 Dec 2026] Lee: "select multiple cards, and then send a comment that applies to all of them". One box, the same
+    // comment saved on each piece with the page's own workRun("comment"), one after another (r4_multi.js)
+    const canCm = list.filter((i) => { try { return !i.dropped_at && WACT.comment.can(i); } catch (e) { return false; } }), cm = canCm.length;
+    if (cm && window.R4MC) {
+      acts.push(E("button", { type: "button", class: "r4p-btn", "data-act": "bulk-comment", disabled: !canAct(), title: `Write one comment for ${plural(cm, "piece", "pieces")}`,
+        onclick: () => R4MC.team(list, { after: (sent) => { sent.forEach((id) => SEL.ids.delete(id)); if (!SEL.ids.size) selEnd(); else { try { W.picking = true; } catch (e) {} redraw(); } load(true).catch(() => {}).then(() => { if (TV.page === "content") redraw(); }); } }) }, `Comment on ${cm}`));
+      if (cm < n) why.push(`“Comment on ${cm}” leaves out approved and dropped pieces: ${cm} of ${n} ticked can take a comment.`);
+    }
+    if (n && !kinds.length && !cm && !toArch.length && !fromArch.length) why.push("None of the actions fits these pieces at their stage.");
     bar.append(count, E("div", { class: "r4tv-bara" }, ...acts));
     if (why.length) bar.append(E("p", { class: "r4tv-barw", text: why.map(nw).join(" ") }));
     return bar;
@@ -749,7 +757,7 @@
   addEventListener("keydown", (e) => {
     if (e.key !== "Escape" || !SEL.on || TV.card || SEL.phase === "run") return;
     const m = document.getElementById("modal"); if (m && !m.hidden) return;
-    if (document.getElementById("wover") || document.getElementById("wmenu")) return;
+    if (document.getElementById("wover") || document.getElementById("wmenu") || document.getElementById("r4mc")) return;      // [2 Dec 2026] the comment box closes first
     e.preventDefault(); if (SEL.phase === "ask") { SEL.phase = ""; redraw(); } else selEnd();
   });
   addEventListener("resize", () => { const b = document.querySelector(".r4tv-bar"); if (b) placeBar(b); });
@@ -1930,7 +1938,10 @@
   try { new MutationObserver(coverHeroes).observe(document.body, { childList: true, subtree: true }); } catch (e) {}
 
   window.R4TV = {
-    on: teamOn, go, content, isCheck: (i) => chk(i), select: () => ({ on: SEL.on, ids: [...SEL.ids], phase: SEL.phase, k: SEL.k, n: SEL.n, result: SEL.result }), open: (id, o) => open(id, o), close: () => closeCard(),
+    on: teamOn, go, content, isCheck: (i) => chk(i), select: () => ({ on: SEL.on, ids: [...SEL.ids], phase: SEL.phase, k: SEL.k, n: SEL.n, result: SEL.result }),
+    // [2 Dec 2026] dragging a box over the tiles (r4_multi.js) adds what it touched, as ticking each one would
+    selAdd: (ids) => { if (!SEL.on || SEL.phase === "run" || !Array.isArray(ids)) return; ids.forEach((id) => { if (byId(id)) SEL.ids.add(id); }); SEL.phase = ""; SEL.result = null; redraw(); },
+    open: (id, o) => open(id, o), close: () => closeCard(),
     ws: { on: () => wsOn(), page: () => wsPage(), reload: () => { WS.ovP = null; WS.nwP = null; if (wsOn()) { document.querySelector("#app > .r4ws-page")?.remove(); wsShow(); } } },          // [2 Dec 2026] the Internal workspace (for checks)
     state: () => ({ page: R4.page, tab: S.tab, cs: Object.assign({}, TV.cs), card: TV.card ? { id: TV.card.id, run: TV.card.run.length, mode: TV.card.mode, flash: TV.card.flash } : null, loaded: loaded() }),
   };

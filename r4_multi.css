@@ -1,0 +1,99 @@
+/* [PART R4-multi, 2 Dec 2026] The "Comment on N" box (team and client), the client's ticks and selection bar.
+   Colours: Release 4's own tokens where the page has them (body.r4), Release 3's teal look on our phone's All work;
+   no pure white or pure black. */
+.r4mc, .r4mc-bar, body .r4mc-tick {
+  --mc-card: #FAF9F6; --mc-inner: #F1EFEA; --mc-line: #DDE3E3; --mc-ink: #111214; --mc-ink2: #4A5558; --mc-btn: #1D2A2C; --mc-btnink: #FAF9F6;
+  --mc-ok: #365E12; --mc-okbg: #E6F4D7; --mc-bad: #8A1C12; --mc-badbg: #FBE4E2; --mc-warn: #6B5200; --mc-warnbg: #FBF3D0; --mc-ring: rgba(46, 115, 112, .35); --mc-lime: #8CC63F;
+}
+body.night .r4mc, body.night .r4mc-bar {
+  --mc-card: #182224; --mc-inner: #1F2B2E; --mc-line: #2C3B3E; --mc-ink: #F2F2F0; --mc-ink2: #B8C2C3; --mc-btn: #F2F2F0; --mc-btnink: #111214;
+  --mc-ok: #A8D97A; --mc-okbg: #22351A; --mc-bad: #F5A39A; --mc-badbg: #3D1714; --mc-warn: #F2D36B; --mc-warnbg: #3A3010; --mc-ring: rgba(140, 198, 63, .4);
+}
+body.r4 .r4mc, body.r4 .r4mc-bar {
+  --mc-inner: var(--r4p-inner); --mc-line: var(--r4p-line); --mc-ink: var(--r4p-ink); --mc-ink2: var(--r4p-ink2); --mc-btn: var(--r4p-btn); --mc-btnink: var(--r4p-btnink);
+  --mc-ok: var(--r4p-pub); --mc-okbg: var(--r4p-pub-bg); --mc-bad: var(--r4p-chg); --mc-badbg: var(--r4p-chg-bg); --mc-warn: var(--r4p-rev); --mc-warnbg: var(--r4p-rev-bg); --mc-ring: var(--r4p-limew);
+}
+body.r4.night .r4mc, body.r4.night .r4mc-bar { --mc-card: var(--r4p-card); }
+
+/* ---------- the box ---------- */
+.r4mc { position: fixed; inset: 0; z-index: 92; display: flex; align-items: center; justify-content: center; padding: 16px; box-sizing: border-box;
+  font-family: var(--r4-font, Inter, system-ui, -apple-system, "Segoe UI", sans-serif); color: var(--mc-ink); }
+.r4mc-dim { position: absolute; inset: 0; background: rgba(17, 18, 20, .5); }
+body.night .r4mc-dim { background: rgba(8, 9, 10, .7); }
+.r4mc-card { position: relative; box-sizing: border-box; width: 100%; max-width: 560px; max-height: calc(100dvh - 32px); overflow: auto; display: grid; gap: 12px;
+  background: var(--mc-card); border: 1px solid var(--mc-line); border-radius: 20px; padding: 24px; box-shadow: 0 24px 60px rgba(17, 18, 20, .28); }
+body.night .r4mc-card { box-shadow: 0 24px 60px rgba(5, 5, 5, .7), 0 0 0 1px var(--mc-line); }
+.r4mc-h { margin: 0; font-size: 20px; line-height: 1.25; font-weight: 700; letter-spacing: -.01em; color: var(--mc-ink); overflow-wrap: anywhere; }
+.r4mc-to, .r4mc-left, .r4mc-hint, .r4mc-warn, .r4mc-msg { margin: 0; font-size: 14px; line-height: 1.45; color: var(--mc-ink2); }
+.r4mc-to b { color: var(--mc-ink); }
+.r4mc-link { background: none; border: 0; padding: 0; font: inherit; font-weight: 600; color: var(--mc-ink); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.r4mc-list { margin: 0; padding: 8px 12px 8px 34px; max-height: 210px; overflow: auto; background: var(--mc-inner); border-radius: 12px; display: grid; gap: 4px; font-size: 13.5px; }
+.r4mc-list[hidden] { display: none; }
+.r4mc-list li { display: flex; gap: 10px; align-items: baseline; justify-content: space-between; color: var(--mc-ink); }
+.r4mc-lt { min-width: 0; overflow-wrap: anywhere; }
+.r4mc-ls { flex: none; font-size: 12px; font-weight: 700; padding: 1px 8px; border-radius: 999px; }
+.r4mc-list li.ok .r4mc-ls { color: var(--mc-ok); background: var(--mc-okbg); }
+.r4mc-list li.bad .r4mc-ls { color: var(--mc-bad); background: var(--mc-badbg); }
+.r4mc-list li.skip .r4mc-ls { color: var(--mc-warn); background: var(--mc-warnbg); }
+.r4mc-left { font-size: 13px; }
+.r4mc-warn { color: var(--mc-warn); background: var(--mc-warnbg); padding: 8px 12px; border-radius: 10px; }
+.r4mc-seg { display: inline-flex; gap: 4px; padding: 4px; background: var(--mc-inner); border-radius: 12px; justify-self: start; flex-wrap: wrap; }
+.r4mc-segb { height: 34px; padding: 0 14px; border-radius: 9px; border: 0; background: transparent; font: inherit; font-size: 14px; font-weight: 600; color: var(--mc-ink2); cursor: pointer; }
+.r4mc-segb[aria-pressed="true"] { background: var(--mc-card); color: var(--mc-ink); box-shadow: 0 1px 3px rgba(17, 18, 20, .14); }
+.r4mc-segb:disabled { cursor: default; }
+.r4mc-ta { box-sizing: border-box; width: 100%; min-height: 104px; resize: vertical; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--mc-line); background: var(--mc-inner);
+  color: var(--mc-ink); font: inherit; font-size: 15px; line-height: 1.45; }
+.r4mc-ta:focus { outline: none; border-color: var(--mc-ink2); box-shadow: 0 0 0 3px var(--mc-ring); }
+.r4mc-ta[readonly] { opacity: .8; }
+.r4mc-msg:empty { display: none; }
+.r4mc-msg { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; color: var(--mc-ink); }
+.r4mc-msg.good { color: var(--mc-ok); background: var(--mc-okbg); padding: 10px 12px; border-radius: 10px; display: block; }
+.r4mc-msg.bad, .r4mc-msg.err { color: var(--mc-bad); background: var(--mc-badbg); padding: 10px 12px; border-radius: 10px; display: block; }
+.r4mc-spin { width: 16px; height: 16px; }
+.r4mc-acts { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.r4mc-keep { flex: 1 0 100%; font-size: 13px; }
+.r4mc-btn { display: inline-flex; align-items: center; justify-content: center; height: 42px; padding: 0 18px; border-radius: 12px; font: inherit; font-size: 14.5px; font-weight: 600;
+  background: var(--mc-card); color: var(--mc-ink); border: 1px solid var(--mc-line); cursor: pointer; }
+.r4mc-btn.r4mc-main { background: var(--mc-btn); color: var(--mc-btnink); border-color: var(--mc-btn); }
+.r4mc-btn:disabled { cursor: not-allowed; opacity: .5; }
+.r4mc-btn:focus-visible, .r4mc-segb:focus-visible, .r4mc-link:focus-visible { outline: 3px solid var(--mc-ring); outline-offset: 2px; }
+
+/* ---------- a client's Content: the button, the ticks, the bar ---------- */
+body.r4 .r4p-content > .r4p-top { gap: 12px; }
+body.r4 .r4p-content .r4mc-topb { display: flex; gap: 8px; align-items: center; flex: none; flex-wrap: wrap; justify-content: flex-end; margin-left: auto; }
+body.r4 .r4p-content .r4mc-selb { background: var(--r4p-btn); color: var(--r4p-btnink) !important; border-color: var(--r4p-btn); }
+body.r4 .r4p-content .r4mc-topb .r4p-fchip:disabled { opacity: .55; cursor: default; }
+body.r4mc-picking .r4p-hv { display: none !important; }
+body .r4mc-tick { position: absolute; right: 8px; bottom: 8px; z-index: 3; width: 28px; height: 28px; box-sizing: border-box; border-radius: 9px; background: #FAF9F6; border: 2px solid #111214;
+  display: grid; place-items: center; box-shadow: 0 1px 4px rgba(17, 18, 20, .3); pointer-events: none; }
+body .r4mc-tick.on { background: #111214; border-color: #FAF9F6; }
+body .r4mc-tick svg { width: 16px; height: 16px; fill: none; stroke: #F2F2F0; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+body.r4 .r4p-content .r4p-tile.r4mc-on > :first-child { outline: 3px solid var(--r4p-lime); outline-offset: 3px; }
+body.r4 .r4p-content .r4p-tile.r4mc-no { opacity: .45; }
+body.r4 .r4p-content .r4p-tile.r4mc-pick { cursor: pointer; }
+body.r4mc-picking .r4p-content { padding-bottom: 130px; }
+.r4mc-bar { position: fixed; z-index: 60; left: 50%; transform: translateX(-50%); bottom: 20px; width: min(760px, calc(100vw - 48px)); box-sizing: border-box;
+  display: flex; align-items: center; flex-wrap: wrap; gap: 10px 16px; padding: 14px 18px; border-radius: 18px; background: var(--mc-card); border: 1px solid var(--mc-line);
+  color: var(--mc-ink); font-family: var(--r4-font, Inter, system-ui, -apple-system, "Segoe UI", sans-serif);
+  box-shadow: 0 18px 50px rgba(17, 18, 20, .22), 0 2px 6px rgba(17, 18, 20, .08); }
+body.night .r4mc-bar { box-shadow: 0 18px 50px rgba(5, 5, 5, .7), 0 0 0 1px var(--mc-line); }
+body.lap.hasside .r4mc-bar { left: calc(50% + 120px); }
+.r4mc-barn { font-size: 15px; font-weight: 700; color: var(--mc-ink); }
+.r4mc-bara { display: flex; gap: 8px; flex-wrap: wrap; margin-left: auto; }
+.r4mc-barw { flex: 1 0 100%; margin: 0; font-size: 13px; line-height: 1.4; color: var(--mc-ink2); }
+@media (max-width: 900px) {
+  .r4mc-bar { left: 12px; right: 12px; transform: none; width: auto; bottom: calc(82px + env(safe-area-inset-bottom)); padding: 12px 14px; gap: 8px 10px; }
+  body.lap.hasside .r4mc-bar { left: 12px; }
+  .r4mc-bara { margin-left: 0; width: 100%; }
+  .r4mc-bara .r4mc-btn { flex: 1 1 auto; height: 40px; padding: 0 12px; }
+  .r4mc { padding: 10px; align-items: flex-end; }
+  .r4mc-card { padding: 18px; border-radius: 18px; max-height: calc(100dvh - 20px); }
+  .r4mc-h { font-size: 18px; }
+  .r4mc-acts .r4mc-btn { flex: 1 1 auto; }
+  body.r4 .r4p-content .r4mc-topb { margin-left: 0; justify-content: flex-start; }
+}
+
+/* ---------- the box drawn while dragging over tiles (mouse only) ---------- */
+.r4mc-lasso { position: fixed; z-index: 55; pointer-events: none; box-sizing: border-box; border: 1.5px solid rgba(98, 150, 38, .9); background: rgba(140, 198, 63, .14); border-radius: 6px; }
+body.night .r4mc-lasso { border-color: rgba(160, 214, 92, .85); background: rgba(140, 198, 63, .17); }
+body.r4mc-dragging, body.r4mc-dragging * { user-select: none !important; -webkit-user-select: none !important; cursor: crosshair !important; }
