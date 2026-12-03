@@ -305,3 +305,76 @@ body.r4 .r4ws-spill:focus-visible { outline: 2px solid var(--r4p-ink); outline-o
 body.r4 .r4ws-sp-needs { background: var(--r4p-wait-bg); color: var(--r4p-wait); }
 body.r4 .r4ws-sp-working { background: var(--r4p-sch-bg); color: var(--r4p-sch); }
 body.r4 .r4ws-sp-finished { background: var(--r4p-pub-bg); color: var(--r4p-pub); }
+
+/* ---------- [E6, Lee 3 Dec 2026] Internal Home's lists on fixed columns ----------
+   "Needs you", "Nudge the client", "New from clients", "Moving", "Due" and "Stuck" rows were laid out by their content, so
+   the marker ("2 days late", "Ready for you") and the button ("Open", "Review", "See") started at a different left edge
+   from row to row. Every row now has the same four columns: the dot, the words, a marker column (the marker starts at its
+   left edge; a row without one leaves it empty) and a button column (each button fills it, so all start and end together). */
+@media (min-width: 901px) {
+  body.r4 .r4ws-row { display: grid; grid-template-columns: 10px minmax(0, 1fr) 140px 84px; column-gap: 12px; }
+  body.r4 .r4ws-row > .r4ws-dot { grid-column: 1; }
+  body.r4 .r4ws-row > .r4ws-rt { grid-column: 2; }
+  body.r4 .r4ws-row > .r4ws-mark { grid-column: 3; justify-self: start; max-width: 100%; white-space: nowrap; }
+  body.r4 .r4ws-row > .r4p-btn { grid-column: 4; justify-self: stretch; box-sizing: border-box; justify-content: center; text-align: center; min-width: 0; padding-left: 8px; padding-right: 8px; }
+}
+
+/* ---------- [E1 to E3, Lee 3 Dec 2026] Sessions in three columns ----------
+   1100 px and wider. Left: the menu and the filter column (r4_rail.css). Middle: the chat, taking all the room between,
+   edge to edge. Right: the tasks panel, 340 px, full height, its own scroll. 12 px between neighbours. Folding a side column
+   gives its room to the chat. Narrower than 1100 px nothing here applies. Day and night follow the --r4p-* colours. */
+body.r4 .r4tp, body.r4 .r4tp-tab { display: none; }
+@media (min-width: 1100px) {
+  body.r4.r4rail-col.hasside:has(> #app > .r4ws-sessions) { padding-left: 344px; }
+  body.r4:has(> #app > .r4ws-sessions) > main#app { padding: 14px 0 0; overflow: hidden; }
+  body.r4:has(> #app > .r4ws-sessions > .r4tp:not([hidden])) > main#app { margin-right: 364px; }
+  body.r4 .r4ws-page.r4ws-sessions { padding-bottom: 0; }
+  body.r4:has(> #app > .r4ws-sessions) { display: flow-root; }   /* the sheet's 12 px top gap counts inside the window's height, so the page itself never scrolls */
+  body.r4 .r4ws-sessions .r4ws-sstrip { margin: 0 0 6px; padding: 0 24px; }
+  body.r4.r4rail-col .r4ws-sessions .r4ws-stop, body.r4 .r4ws-sessions .r4ws-stop { margin: 0 0 12px; padding: 0 24px; }
+  body.r4 .r4ws-sessions .r4ws-framebox { border: 0; border-radius: 0 0 20px 20px; background: none; box-shadow: none; margin: 0; }
+  body.r4 .r4ws-sessions .r4ws-frame { min-height: 420px; background: transparent; }
+
+  body.r4 .r4tp:not([hidden]) { position: fixed; z-index: 42; right: 12px; top: 12px; bottom: 12px; width: 340px; box-sizing: border-box; display: flex; flex-direction: column;
+    background: var(--r4p-frame); border-radius: 20px; padding: 14px 0 0; font-family: var(--r4-font); color: var(--r4p-ink); }
+  body.r4 .r4tp *, body.r4 .r4tp-tab { box-sizing: border-box; }
+  body.r4 .r4tp-head { display: flex; align-items: center; gap: 8px; padding: 0 12px 10px 18px; }
+  body.r4 .r4tp-t { flex: 1; font-size: 13px; font-weight: 700; letter-spacing: .02em; }
+  body.r4 .r4tp-fold { all: unset; box-sizing: border-box; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; border-radius: 9px;
+    border: 1px solid var(--r4p-line); background: var(--r4p-card); color: var(--r4p-ink2); }
+  body.r4 .r4tp-fold:hover { color: var(--r4p-ink); border-color: var(--r4p-ink2); }
+  body.r4 .r4tp-fold svg { width: 16px; height: 16px; }
+  body.r4 .r4tp :is(.r4tp-fold, .r4tp-name, .r4tp-link):focus-visible, body.r4 .r4tp-tab:focus-visible { outline: 2px solid var(--r4p-ink); outline-offset: 2px; }
+  body.r4 .r4tp-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 2px 12px 14px; scrollbar-width: thin; }
+  body.r4 .r4tp-sec { margin: 0 0 20px; }
+  body.r4 .r4tp-sec:last-child { margin-bottom: 0; }
+  body.r4 .r4tp-h { display: flex; align-items: baseline; gap: 8px; margin: 0 6px 8px; font-size: 13.5px; font-weight: 700; line-height: 1.3; color: var(--r4p-ink); }
+  body.r4 .r4tp-h span { min-width: 0; overflow-wrap: anywhere; }
+  body.r4 .r4tp-h em { margin-left: auto; font-style: normal; font-size: 12px; font-weight: 600; color: var(--r4p-lab); font-variant-numeric: tabular-nums; }
+  body.r4 .r4tp-calm { margin: 0 6px; font-size: 13px; line-height: 1.45; color: var(--r4p-ink2); }
+  body.r4 .r4tp-mine { display: flex; flex-direction: column; align-items: stretch; gap: 8px; padding: 14px; }
+  body.r4 .r4tp-mine + .r4tp-mine { margin-top: 8px; }
+  body.r4 .r4tp-name { all: unset; box-sizing: border-box; cursor: pointer; display: block; min-width: 0; font-size: 13.5px; font-weight: 600; line-height: 1.35; color: var(--r4p-ink); overflow-wrap: anywhere; border-radius: 4px; }
+  body.r4 .r4tp-mine .r4tp-name { font-size: 15px; }
+  body.r4 .r4tp-name:hover span { text-decoration: underline; text-underline-offset: 3px; }
+  body.r4 .r4tp-chips, body.r4 .r4tp-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+  body.r4 .r4tp-chip { flex: none; white-space: nowrap; }
+  body.r4 .r4tp-sub { font-size: 12.5px; line-height: 1.4; color: var(--r4p-ink2); min-width: 0; overflow-wrap: anywhere; }
+  body.r4 .r4tp-btns { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
+  body.r4 .r4tp-list { padding: 0 14px; }
+  body.r4 .r4tp-row { display: flex; flex-direction: column; align-items: flex-start; gap: 5px; padding: 12px 0; border-top: 1px solid var(--r4p-line); }
+  body.r4 .r4tp-row:first-child { border-top: 0; }
+  body.r4 .r4tp-link { all: unset; box-sizing: border-box; cursor: pointer; font-size: 12.5px; font-weight: 600; line-height: 1.4; color: var(--r4p-ink); text-decoration: underline; text-underline-offset: 3px;
+    text-decoration-color: var(--r4p-lab); border-radius: 4px; }
+  body.r4 .r4tp-link:hover { text-decoration-color: var(--r4p-ink); }
+  body.r4 .r4tp-link:disabled { opacity: .5; cursor: default; }
+  body.r4 .r4tp-more { margin: 10px 6px 0; }
+  body.r4 .r4tp-act { font-size: 13px; font-weight: 600; line-height: 1.4; overflow-wrap: anywhere; }
+  body.r4 .r4tp-open { margin-top: 2px; text-decoration: none; }
+  /* folded: a slim tab at the window's right edge, like the filter column's on the left */
+  body.r4 .r4tp-tab:not([hidden]) { all: unset; box-sizing: border-box; position: fixed; z-index: 44; right: 0; top: 84px; width: 24px; height: 64px; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 4px; border-radius: 10px 0 0 10px; background: var(--r4p-card); border: 1px solid var(--r4p-line); border-right: 0;
+    box-shadow: 0 2px 8px rgba(17,17,17,.08); color: var(--r4p-ink2); cursor: pointer; }
+  body.r4 .r4tp-tab:not([hidden]):hover { color: var(--r4p-ink); }
+  body.r4 .r4tp-tab svg { width: 14px; height: 14px; display: block; }
+}

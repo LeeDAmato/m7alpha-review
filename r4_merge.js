@@ -118,7 +118,9 @@
       const top = r.querySelector(":scope > .r4p-top");
       if (top) top.append(sw);
       const bar = h("div", { class: "r4m-bar" }, top ? null : sw, types.length > 1 ? typeChips(types) : null);
-      if (bar.childNodes.length) (r.querySelector(":scope > .r4p-views") || r.querySelector(".r4p-filters")).after(bar);
+      // [A2] placed among the page's own parts, never inside the filter column (r4_rail.js moves the type buttons there itself)
+      const after = r.querySelector(":scope > .r4p-views") || r.querySelector(":scope > .r4p-filters") || r.querySelector(":scope > .r4rail") || top;
+      if (bar.childNodes.length && after) after.after(bar);
       if (MS.focus) { try { MS.input.focus({ preventScroll: true }); } catch (e) {} }
       apply(r);
     } catch (e) { console.warn("R4-merge content", e); }
@@ -165,7 +167,9 @@
       const card = h("div", { class: "r4p-card r4p-empty r4m-empty", role: "status" }, h("b", { text: inAll ? "Nothing matches in this task." : "Nothing matches." }),
         inAll ? h("button", { type: "button", class: "r4p-btn r4p-sm", onclick: () => allBtn.click() }, `Show all tasks (${inAll} found)`) : null,
         h("button", { type: "button", class: "r4p-btn r4p-sm", onclick: clearAll }, q ? "Clear the search" : "Show all types"));
-      (r.querySelector(":scope > .r4m-bar") || r.querySelector(".r4p-filters")).after(card);
+      // [A2, 2 Dec 2026] the filters may sit in the column on the left (r4_rail.js): the card goes with the work, never in there
+      const at = r.querySelector(":scope > .r4m-bar") || [...r.querySelectorAll(":scope > .r4p-filters, :scope > .r4p-views, :scope > .r4p-ftasks")].pop();
+      if (at) at.after(card); else { const row = r.querySelector(":scope > .r4p-row, :scope > .r4p-above"); if (row) row.before(card); else r.append(card); }
     }
   }
   try {

@@ -124,7 +124,35 @@
     if (!st.pendingOpen || !window.R4C || typeof R4C.open !== "function") return;
     try { if (S.story >= 0) return; } catch (e) {}
     const id = st.pendingOpen, row = st.opts.row || q().get("row") || null; st.pendingOpen = null;
-    setTimeout(() => { try { if (!R4C.isOpen || !R4C.isOpen()) R4C.open(id, { rowKey: row, fromHistory: true }); } catch (e) { console.warn("R4-shell R4C.open", e); } }, 60);
+    setTimeout(() => {
+      // [A5, Lee 2 Dec 2026] a link straight to a document (?c=<client>&open=pc-document-<id>, from "Copy link"): when that
+      // document is not on this client's page (not shown, taken back, another client's), Home stays, with a plain note,
+      // and the address is cleaned
+      if (/^pc-document-/.test(String(id))) {
+        Promise.resolve().then(() => (window.R4D && R4D.ready ? R4D.ready() : null)).catch(() => null).then(() => {
+          let p = null; try { p = R4D.piece(id); } catch (e) {}
+          if (!p) {
+            setUrl({ open: null }, "replace");
+            const gone = () => { try { showToast("This document isn't available. It may have been taken back, or the link is for someone else."); hideToastLater(7000); } catch (e) {} };
+            // [join-up C2, 2 Dec 2026] not a card waiting on them, but shown on their Documents page (a to-do's guide, or one
+            // already answered): it opens in the reader instead. Not theirs at all: the plain note, as before.
+            const did = String(id).slice("pc-document-".length);
+            let pc = null; try { pc = typeof PCTX !== "undefined" ? PCTX : null; } catch (e) { pc = null; }
+            if (!pc || !window.M7Docs || typeof M7Docs.openReader !== "function") return gone();
+            Promise.resolve().then(() => (pc.team ? pc.rpc("get_documents_team", { p_client_code: S.code }) : pc.rpc("get_documents", { p_token: pc.token || null, p_client_code: S.code })))
+              .then((r) => {
+                const d = ((r && r.documents) || []).find((x) => x.id === did && !x.hidden_at && (!pc.team || x.shared_at));
+                if (!d) return gone();
+                try { M7Docs.openReader(d, pc); } catch (e) { gone(); }
+              }, gone);
+            return;
+          }
+          try { if (!R4C.isOpen || !R4C.isOpen()) R4C.open(id, { rowKey: R4D.rowOf(id) || row, fromHistory: true }); } catch (e) { console.warn("R4-shell R4C.open", e); }
+        });
+        return;
+      }
+      try { if (!R4C.isOpen || !R4C.isOpen()) R4C.open(id, { rowKey: row, fromHistory: true }); } catch (e) { console.warn("R4-shell R4C.open", e); }
+    }, 60);
   }
 
   // the page's renderApp: Release 4's pages on a laptop client view, Release 3's everywhere else
@@ -336,24 +364,215 @@
   }
   function clientBox() {
     const name = String((S.data && S.data.client && S.data.client.name) || "");
-    let swBtn = null;
-    try { const kids = cnameKids(name, true); swBtn = kids[0] && kids[0].querySelector && kids[0].querySelector(".cn-sw"); } catch (e) {}
+    // [D1, Lee 3 Dec 2026] no small arrow here any more: the list it opened (a second drop-down) is part of the panel itself
     const who = whoName();
     const box = el("div", { class: "r4-client" },
-      el("div", { class: "r4-cl1" }, el("b", { class: "r4-cname", text: name }), swBtn || null),
+      el("div", { class: "r4-cl1" }, el("b", { class: "r4-cname", text: name })),
       who ? el("span", { class: "r4-who" }, "Signed in as " + who,
         // a name typed on a shared link can be changed; a personal link's name and our own sign-in cannot
         ...((!TEAM.on && !(typeof PERSON !== "undefined" && PERSON) && S.me) ? [" · ", el("button", { type: "button", class: "r4-notyou", text: "Not you?", onclick: () => { try { askName(true); } catch (e) {} } })] : [])) : null);
     try { if (teamCard()) viewToggle(name).forEach((x) => box.append(x)); } catch (e) {}
     return box;
   }
+  // ---------- [A1, Lee 2 Dec 2026] the narrow menu: "shrink the menu size permanently", for the team and for clients ----------
+  // The client box is one small button (the name on up to two lines and the small arrow). It opens a floating panel beside
+  // the menu that holds everything the box held (the switcher, "Signed in as", the M7Alpha view / Client view switch and
+  // its line). Escape and a click outside close it. While Client view is on, a small "Client view" tag stays on the menu.
+  // The panel stays open across a redraw of the menu (the menu is drawn again often: a count arriving, the brands).
+  const CHEV = '<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 4.5 3 3 3-3"/></svg>';
+  const POP = { open: false };
+  function popEls() { const nav = document.getElementById("sidenav"); return { nav, btn: nav && nav.querySelector(".r4-cbtn"), pop: nav && nav.querySelector(".r4-cpop") }; }
+  function popPlace(keep) {
+    const { nav, btn, pop } = popEls(); if (!nav || !btn || !pop || pop.hidden) return;
+    const nr = nav.getBoundingClientRect(), br = btn.getBoundingClientRect();
+    pop.style.left = Math.round(nr.right + 10) + "px";
+    pop.style.maxHeight = Math.max(200, innerHeight - 24) + "px";
+    const h = pop.offsetHeight;
+    // [D1] while it stays open (a redraw, the list narrowing as he types) the panel keeps its top edge: it does not jump
+    const want = keep && POP.y != null ? POP.y : br.top - 8;
+    const y = Math.round(Math.max(12, Math.min(want, innerHeight - h - 12)));
+    pop.style.top = y + "px"; if (!keep || POP.y == null) POP.y = y;
+  }
+  function popSet(open, how) {
+    const was = POP.open;
+    POP.open = !!open;
+    const { btn, pop } = popEls(); if (!btn || !pop) return;
+    pop.hidden = !POP.open; btn.setAttribute("aria-expanded", String(POP.open));
+    if (POP.open) {
+      if (!was && how !== "redraw") { POP.q = ""; POP.act = null; POP.top = 0; POP.y = null; listRefresh(); listCounts(); }      // [D1] a fresh list each time it opens
+      popPlace(was || how === "redraw");
+      if (how !== "redraw") {
+        // [D1] the "Find a client" box takes the focus when there is one; else the first control, as before
+        const f = pop.querySelector(".r4-cfind") || pop.querySelector("button:not([disabled]), a[href], select, input");
+        try { (f || pop).focus({ preventScroll: true }); } catch (e) {}
+        const cur = pop.querySelector(".r4-copt[aria-current]"); if (cur && !pop.querySelector(".r4-cfind")) { try { cur.scrollIntoView({ block: "nearest" }); } catch (e) {} }
+      }
+    } else if (how === "key") { try { btn.focus({ preventScroll: true }); } catch (e) {} }
+    else if (how === "away") setTimeout(() => { try { const b2 = popEls().btn; const ae = document.activeElement; if (b2 && !POP.open && !(ae && ae.closest && ae.closest("input, textarea, select, button, a[href], [contenteditable]"))) b2.focus({ preventScroll: true }); } catch (e) {} }, 0);      // after the click's own focus change
+  }
+  // ---------- [D1, Lee 3 Dec 2026] ONE panel: "having M7Alpha open a tab, and then another drop down menu feels a bit excessive" ----------
+  // The client list is no longer a second drop-down opened from an arrow inside the panel: it is part of the panel, already
+  // open, under the name, "Signed in as" and (team only) the M7Alpha view / Client view switch. The same entries as the old
+  // drop-downs: for the team "M7Alpha team · Internal" (r4_tv.js gives it, window.R4WSM) then "All clients" with each
+  // client's "N in client review" line, the current one ticked; for a client with several brands "Your brands"; for a
+  // client with one brand no list at all. More than 8 entries: a "Find a client" box at the top that narrows the list as
+  // he types (the focus is in it when the panel opens; arrow keys move, Enter picks). The list scrolls inside the panel.
+  POP.q = ""; POP.act = null; POP.top = 0;
+  const TICKI = () => { try { return TICK; } catch (e) { return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>'; } };
+  function listGroups() {
+    const groups = [];
+    let ed = false; try { ed = typeof teamCard === "function" && teamCard(); } catch (e) {}
+    if (ed) {
+      const clients = (TEAM.clients || []), W = window.R4WSM;
+      let wsShow = false, wsHere = false;
+      try { wsShow = !!(W && W.show()); wsHere = !!(W && W.here()); } catch (e) {}
+      if (wsShow) groups.push({ lab: "M7Alpha team", items: [{ key: "ws", name: "Internal", sub: TEAM.owner === true ? "Every client's tasks, the sessions and today" : "Every client's tasks and today", href: "?c=" + encodeURIComponent(S.code) + "&ws=internal", here: wsHere, go: () => W.enter() }] });
+      if (clients.length > 1 || wsShow) groups.push({ lab: "All clients", items: clients.map((c) => {
+        const here = !wsHere && c.link_code === S.code;
+        return { key: "c:" + c.link_code, name: String(c.name || ""), sub: c.n ? c.n + " in client review" : "", href: "?c=" + encodeURIComponent(c.link_code), here,
+          go: () => (wsHere && W ? W.leave(c.link_code) : teamGo(c.link_code)) };
+      }) });
+    } else if (S.brands && S.brands.length > 1) {
+      const ut = (() => { try { return UTOKEN; } catch (e) { return null; } })();
+      groups.push({ lab: "Your brands", brands: true, items: S.brands.map((b) => ({ key: "b:" + (b.slug || b.code), name: String(b.name || ""), sub: "", here: !!b.here,
+        href: ut ? "?u=" + encodeURIComponent(ut) + "&b=" + encodeURIComponent(b.slug) : "?c=" + encodeURIComponent(b.code), go: null })) });
+    }
+    return groups;
+  }
+  function listBuild() {
+    const groups = listGroups(), total = groups.reduce((n, g) => n + g.items.length, 0);
+    if (!total) return null;
+    const brands = groups.some((g) => g.brands), noun = brands ? "brand" : "client";
+    const wrap = el("div", { class: "r4-clist" });
+    const lb = el("div", { class: "r4-cll", id: "r4-cll", role: "listbox", "aria-label": brands ? "Your brands" : "Internal and all clients" });
+    let find = null;
+    if (total > 8) {
+      find = el("input", { type: "text", class: "r4-cfind", placeholder: "Find a " + noun, "aria-label": "Find a " + noun, role: "combobox", "aria-controls": "r4-cll",
+        "aria-expanded": "true", "aria-autocomplete": "list", autocomplete: "off", spellcheck: "false" });
+      find.value = POP.q || "";
+      find.addEventListener("input", () => { POP.q = find.value; POP.act = null; listFilter(wrap); popPlace(true); });
+      find.addEventListener("keydown", (e) => {
+        if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); listMove(wrap, e.key === "ArrowDown" ? 1 : -1); }
+        else if (e.key === "Enter") { e.preventDefault(); const vis = listVis(wrap), a = vis.find((x) => x.dataset.key === POP.act) || vis[0]; if (a) a.click(); }
+      });
+      wrap.append(find);
+    }
+    groups.forEach((g, gi) => {
+      lb.append(el("div", { class: "r4-clab", role: "presentation", text: g.lab }));
+      g.items.forEach((it, ii) => {
+        const a = el("a", { class: "r4-copt", role: "option", id: "r4-copt-" + gi + "-" + ii, href: it.href, "data-key": it.key, "data-find": (it.name + " " + g.lab).toLowerCase(),
+          "aria-current": it.here ? "page" : null, "aria-selected": "false",
+          onclick: (ev) => {
+            if (ev.ctrlKey || ev.metaKey || ev.shiftKey || ev.button > 0) return;      // a new tab or window: the browser's own
+            ev.preventDefault();
+            if (it.here) return popSet(false, "key");
+            if (it.go) { try { it.go(); } catch (e) { location.search = it.href; } } else location.href = it.href;
+          } },
+          el("span", { class: "r4-con" }, el("span", { class: "r4-cot", text: it.name }), it.sub ? el("small", { text: it.sub.replace(/ (\S+)$/, " $1") }) : null),      // no word alone on the last line
+          it.here ? el("i", { class: "r4-ctick", "aria-hidden": "true", html: TICKI() }) : null);
+        a.addEventListener("keydown", (e) => {
+          if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); listMove(wrap, e.key === "ArrowDown" ? 1 : -1, a); }
+        });
+        lb.append(a);
+      });
+    });
+    lb.append(el("p", { class: "r4-cnone", hidden: true, text: "No " + noun + " matches that." }));
+    lb.addEventListener("scroll", () => { POP.top = lb.scrollTop; }, { passive: true });
+    wrap.append(lb);
+    listFilter(wrap, true);
+    return wrap;
+  }
+  const listVis = (wrap) => [...wrap.querySelectorAll(".r4-copt")].filter((a) => !a.hidden);
+  function listFilter(wrap, keep) {
+    const q = String(POP.q || "").trim().toLowerCase();
+    wrap.querySelectorAll(".r4-copt").forEach((a) => { a.hidden = !!q && !a.dataset.find.includes(q); });
+    wrap.querySelectorAll(".r4-clab").forEach((l) => { let n = l.nextElementSibling, any = false; while (n && !n.classList.contains("r4-clab")) { if (n.classList.contains("r4-copt") && !n.hidden) any = true; n = n.nextElementSibling; } l.hidden = !any; });
+    const none = wrap.querySelector(".r4-cnone"); if (none) none.hidden = listVis(wrap).length > 0;
+    if (!keep && q) { const v = listVis(wrap); POP.act = v[0] ? v[0].dataset.key : null; }
+    listMark(wrap);
+  }
+  function listMark(wrap) {
+    const find = wrap.querySelector(".r4-cfind");
+    let actEl = null;
+    wrap.querySelectorAll(".r4-copt").forEach((a) => { const on = !!POP.act && a.dataset.key === POP.act && !a.hidden; a.setAttribute("aria-selected", String(on)); a.classList.toggle("act", on); if (on) actEl = a; });
+    if (find) { if (actEl) find.setAttribute("aria-activedescendant", actEl.id); else find.removeAttribute("aria-activedescendant"); }
+    if (actEl) { try { actEl.scrollIntoView({ block: "nearest" }); } catch (e) {} }
+  }
+  function listMove(wrap, d, from) {
+    const vis = listVis(wrap); if (!vis.length) return;
+    const find = wrap.querySelector(".r4-cfind");
+    if (from) {          // the focus is on an entry: arrow keys move the focus (up from the first goes back to the box)
+      const i = vis.indexOf(from), j = i + d;
+      if (j < 0) { if (find) { POP.act = null; listMark(wrap); find.focus(); } return; }
+      const t = vis[Math.min(vis.length - 1, j)]; POP.act = t.dataset.key; listMark(wrap); t.focus();
+      return;
+    }
+    let i = vis.findIndex((a) => a.dataset.key === POP.act);
+    i = i < 0 ? (d > 0 ? 0 : vis.length - 1) : Math.max(0, Math.min(vis.length - 1, i + d));
+    POP.act = vis[i].dataset.key; listMark(wrap);
+  }
+  // the panel's list drawn again in place (a count arrived), keeping what he typed, where the focus was and the scroll
+  function listRefresh() {
+    const { pop } = popEls(); if (!pop) return;
+    const old = pop.querySelector(":scope > .r4-clist"), ae = document.activeElement;
+    const fFind = !!(ae && ae.classList && ae.classList.contains("r4-cfind") && old && old.contains(ae)), caret = fFind ? [ae.selectionStart, ae.selectionEnd] : null;
+    const fKey = ae && ae.classList && ae.classList.contains("r4-copt") && old && old.contains(ae) ? ae.dataset.key : null;
+    const nu = listBuild();
+    if (old) { if (nu) old.replaceWith(nu); else old.remove(); } else if (nu) pop.append(nu);
+    if (!nu) return;
+    const lb = nu.querySelector(".r4-cll"); if (lb && POP.top) lb.scrollTop = POP.top;
+    if (fFind) { const f = nu.querySelector(".r4-cfind"); if (f) { try { f.focus({ preventScroll: true }); f.setSelectionRange(caret[0], caret[1]); } catch (e) {} } }
+    else if (fKey) { const a = [...nu.querySelectorAll(".r4-copt")].find((x) => x.dataset.key === fKey); if (a) { try { a.focus({ preventScroll: true }); } catch (e) {} } }
+  }
+  function listCounts() {          // each client's "N in client review" (index.html's own read, once): drawn in when it arrives
+    try {
+      if (!(typeof teamCard === "function" && teamCard()) || typeof teamCounts !== "function") return;
+      const p = teamCounts();
+      if (p && typeof p.then === "function") p.then(() => { if (POP.open) { listRefresh(); popPlace(true); } }, () => {});
+    } catch (e) {}
+  }
+  document.addEventListener("pointerdown", (e) => {
+    if (!POP.open) return;
+    const t = e.target;
+    if (t && t.closest && t.closest(".r4-cpop, .r4-cbtn, #brandmenu, #modal")) return;
+    // [D1] the focus goes back to the button, unless the click lands on something that takes the focus itself
+    popSet(false, t && t.closest && t.closest("input, textarea, select, button, a[href], [contenteditable]") ? null : "away");
+  }, true);
+  document.addEventListener("keydown", (e) => {
+    if (!POP.open || e.key !== "Escape") return;
+    if (document.getElementById("brandmenu")) return;          // the client list closes first (its own Escape)
+    e.preventDefault(); popSet(false, "key");
+  });
+  addEventListener("resize", () => { if (POP.open) popPlace(true); });
+  function clientWrap(box) {
+    const name = String((box.querySelector(".r4-cname") || {}).textContent || (S.data && S.data.client && S.data.client.name) || "");
+    const cv = (() => { try { return !!(TEAM.on && TEAM.client); } catch (e) { return false; } })();
+    const pop = el("div", { class: "r4-cpop", id: "r4-cpop", role: "dialog", "aria-label": "Client, who is signed in, and which view", tabindex: "-1" }, box, listBuild());      // [D1] the list is in the panel
+    pop.hidden = true;
+    const btn = el("button", { type: "button", class: "r4-cbtn", "aria-haspopup": "dialog", "aria-expanded": "false", "aria-controls": "r4-cpop",
+      title: name, "aria-label": name + ": who is signed in" + (cv ? ", Client view is on" : "") + ". Open the panel", onclick: () => popSet(!POP.open) },
+      el("span", { class: "r4-cbn", text: name }), el("i", { class: "r4-cba", "aria-hidden": "true", html: CHEV }));
+    return el("div", { class: "r4-cwrap" }, btn, cv ? el("span", { class: "r4-cvtag", text: "Client view" }) : null, pop);
+  }
+  // r4_tv.js renames the box for our Internal workspace: the button follows whatever name the box holds
+  function clientSync() {
+    const { btn, pop } = popEls(); if (!btn || !pop) return;
+    const n = String((pop.querySelector(".r4-cname") || {}).textContent || "").trim(); if (!n) return;
+    // "Internal · M7Alpha team" reads "Internal" on the narrow button (the whole name is its tooltip and in the panel)
+    const s = btn.querySelector(".r4-cbn"), shown = n.split(" · ")[0];
+    if (s && s.textContent !== shown) { s.textContent = shown; btn.title = n; btn.setAttribute("aria-label", btn.getAttribute("aria-label").replace(/^[^:]*:/, n + ":")); }
+  }
   function drawMenu() {
     const nav = document.getElementById("sidenav"); if (!nav || !S.data) return;
     nav.classList.add("r4-menu");
+    // [D1] where the focus was in the panel (the "Find a client" box and its caret, or an entry), so a redraw keeps it. The
+    // page's own renderSideNav empties the menu before this runs, so the wrapper below notes the focus first (POP.foc).
+    const fz = POP.foc || focusNote(); POP.foc = null;
+    const hadFocus = fz.had, fFind = fz.find, fCaret = fz.caret, fKey = fz.key;
     const kids = [];
-    kids.push(el("div", { class: "r4-logo" }, el("img", { src: "assets/studio-icon-dark-180.png", alt: "", width: "34", height: "34" }),
+    kids.push(el("div", { class: "r4-logo", title: "Studio by M7Alpha" }, el("img", { src: "assets/studio-icon-dark-180.png", alt: "", width: "34", height: "34" }),
       el("div", {}, el("b", { text: "Studio" }), el("span", { text: "by M7Alpha" }))));      // [round 6, Lee 2 Dec 2026] "Client Studio" is now "Studio"
-    kids.push(clientBox());
+    kids.push(clientWrap(clientBox()));
     const list = el("div", { class: "r4-nav", role: "list" });
     const pick = (p) => st.page === p && S.story < 0;
     list.append(item("Home", pick("home"), () => go("home")),
@@ -378,23 +597,24 @@
     // has a set for each page; Release 3's own tour stays only where Release 4 has none
     try {
       const pk = st.page || curR3() || null;
-      const btn = (fn) => el("button", { type: "button", class: "r4-foot-b", onclick: () => { try { fn(); } catch (e) {} } }, el("span", { class: "r4-fi", html: SN_ICON.help }), el("span", { text: "How it works" }));
+      // [A1] the narrow menu: "How it works" reads "Help" (its full name stays for screen readers and as the tooltip)
+      const btn = (fn) => el("button", { type: "button", class: "r4-foot-b", "data-k": "help", title: "How it works: see the tips again", "aria-label": "How it works", onclick: () => { try { fn(); } catch (e) {} } }, el("span", { class: "r4-fi", html: SN_ICON.help }), el("span", { text: "Help" }));
       if (window.R4TOUR && R4TOUR.has && R4TOUR.has(pk)) foot.append(btn(() => R4TOUR.open(pk, { manual: true })));
       else if (tourHere && S.lib && !st.page) foot.append(btn(() => tourOpen()));
     } catch (e) {}
     const night = document.body.classList.contains("night");
-    foot.append(el("button", { type: "button", class: "r4-foot-b", onclick: () => {
+    foot.append(el("button", { type: "button", class: "r4-foot-b", "data-k": "night", title: night ? "Day version" : "Night version", "aria-label": night ? "Day version" : "Night version", onclick: () => {
       const v = document.body.classList.toggle("night"); try { store.set(window.m7NightKey ? m7NightKey() : "m7r-night", v ? 1 : null); } catch (e) {}      // [1 Dec 2026] team or client setting
       document.querySelectorAll(".nightbtn").forEach((x) => x._paint?.());
       document.querySelectorAll("iframe").forEach((f) => { try { f.contentDocument.body.classList.toggle("night", v); } catch (e) {} });
       renderSideNav();
-    } }, el("span", { class: "r4-fi", html: night ? SN_ICON.sun : SN_ICON.moon }), el("span", { text: night ? "Day version" : "Night version" })));
+    } }, el("span", { class: "r4-fi", html: night ? SN_ICON.sun : SN_ICON.moon }), el("span", { text: night ? "Day" : "Night" })));
     kids.push(foot);
     let msgOk = false; try { msgOk = r3MsgOn(); } catch (e) {}
     if (msgOk) {
       const box = document.getElementById("r3msgbox"), open = !!(box && !box.hidden), n = unreadN();
-      const b = el("button", { type: "button", class: "r4-msg", "aria-haspopup": "dialog", "aria-expanded": String(open) },
-        el("span", { class: "r4-mi", html: ENV }), el("span", { class: "r4-ml", text: "Message M7Alpha" }), n ? el("em", { class: "r4-mn", text: String(n), "aria-label": n + " new " + (n === 1 ? "reply" : "replies") }) : null);
+      const b = el("button", { type: "button", class: "r4-msg", title: "Message M7Alpha", "aria-label": "Message M7Alpha" + (n ? ", " + n + " new" : ""), "aria-haspopup": "dialog", "aria-expanded": String(open) },
+        el("span", { class: "r4-mi", html: ENV }), el("span", { class: "r4-ml", text: "Message" }), n ? el("em", { class: "r4-mn", text: String(n), "aria-label": n + " new " + (n === 1 ? "reply" : "replies") }) : null);
       b.onclick = () => {
         const bx = r3MsgBox(); watchBox(bx); bx.hidden = !bx.hidden; b.setAttribute("aria-expanded", String(!bx.hidden));
         if (!bx.hidden) { try { bx.querySelector("textarea").focus(); } catch (e) {} }
@@ -402,14 +622,31 @@
       kids.push(b);
     }
     nav.replaceChildren(...kids);
+    if (POP.open) {
+      { const lb = nav.querySelector(".r4-cpop .r4-cll"); if (lb && POP.top) lb.scrollTop = POP.top; }
+      popSet(true, "redraw");
+      if (hadFocus) {
+        let f = null;
+        if (fFind) f = nav.querySelector(".r4-cpop .r4-cfind");
+        else if (fKey) f = [...nav.querySelectorAll(".r4-cpop .r4-copt")].find((x) => x.dataset.key === fKey) || null;
+        if (!f) f = nav.querySelector(".r4-cpop .r4-cfind, .r4-cpop button, .r4-cpop a[href]");
+        try { (f || nav.querySelector(".r4-cpop")).focus({ preventScroll: true }); if (fFind && f && f.setSelectionRange) f.setSelectionRange(fCaret[0], fCaret[1]); } catch (e) {}
+      }
+    }
   }
   function watchBox(bx) {          // the box's own Close button and Escape: keep the menu bar's state right
     if (!bx || bx._r4w) return; bx._r4w = true;
     new MutationObserver(() => { document.querySelectorAll("#sidenav .r4-msg").forEach((b) => b.setAttribute("aria-expanded", String(!bx.hidden))); })
       .observe(bx, { attributes: true, attributeFilter: ["hidden"] });
   }
+  function focusNote() {
+    const ae = document.activeElement, had = !!(ae && ae.closest && ae.closest("#sidenav .r4-cpop"));
+    const find = !!(had && ae.classList.contains("r4-cfind"));
+    return { had, find, caret: find ? [ae.selectionStart, ae.selectionEnd] : null, key: had && ae.classList.contains("r4-copt") ? ae.dataset.key : null };
+  }
   const r4SN = renderSideNav;
   renderSideNav = function () {
+    try { POP.foc = POP.open ? focusNote() : null; } catch (e) { POP.foc = null; }          // [D1] before the menu is emptied
     const out = r4SN.apply(this, arguments);
     try {
       if (sw()) drawMenu();
@@ -443,6 +680,8 @@
     get page() { return st.page; },
     set page(v) { st.page = PAGES.includes(v) ? v : null; },
     go, refresh, setUrl,
+    menuSync: () => { try { clientSync(); } catch (e) {} },          // [A1] the client button takes the box's name (r4_tv.js renames it)
+    menuPanel: (open) => popSet(open == null ? !POP.open : !!open),     // [A1] for checks
     get opts() { return Object.assign({}, st.opts); },
   };
   function boot() {

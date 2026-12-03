@@ -68,14 +68,18 @@
     return ctx.clientName || c?.name || "the client";
   };
   const READS = new Set(["studio_tasks", "studio_tasks_team", "get_task_cards", "get_uploads", "get_documents", "get_documents_team", "studio_tasks_all", "studio_internal_overview", "task_file_open",
-    "studio_task_beat", "studio_works", "studio_yes_list"]);
+    "studio_task_beat", "studio_works", "studio_yes_list", "studio_session_tasks"]);
   async function call(ctx, fn, args) {
     if (!READS.has(fn)) { try { cache.clear(); inflight.clear(); } catch (e) {} }
     const r = await ctx.rpc(fn, args);
     if (r && r.error) { const e = new Error(r.error); e.code = r.error; e.data = r; throw e; }
+    if (!READS.has(fn)) { try { dispatchEvent(new CustomEvent("m7tasks-saved", { detail: { fn } })); } catch (e) {} }      // [E3] the Sessions page's tasks panel reads again
     return r;
   }
   const say = (ctx, text) => { try { ctx.toast(text); } catch (e) {} };
+  // [A5] the small marks on a task whose title opens a document, or a piece / batch on Content
+  const DOCI = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 1.8H4.5a1.3 1.3 0 0 0-1.3 1.3v9.8a1.3 1.3 0 0 0 1.3 1.3h7a1.3 1.3 0 0 0 1.3-1.3V5.1Z"/><path d="M9.3 1.8v3.4h3.4M5.8 8.6h4.4M5.8 11h3"/></svg>';
+  const PICI = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2.5" width="12" height="11" rx="1.6"/><circle cx="6" cy="6.3" r="1.2"/><path d="m14 10.5-3.2-3.2L4.5 13.5"/></svg>';
   const NAME_FIRST = "Please type your name first, so M7Alpha knows who it's from.";
   const sorry = (ctx, e) => say(ctx, e && e.code === "not_allowed"
     ? "This link no longer opens your tasks. Please ask M7Alpha for your link."
@@ -186,6 +190,8 @@
   // (window.M7Sessions, r4_tv.js) when it can be read, else the session's name. A click opens its card on Sessions.
   const sessText = (id, name) => { try { if (window.M7Sessions && typeof M7Sessions.info === "function") return M7Sessions.info(id, name); } catch (e) {}
     return { text: name || "Session", state: null }; };
+  // [E5, 3 Dec 2026] sessions are the board's owner's only (setup_43; index.html keeps it as TEAM.owner)
+  const sessOwner = () => { try { return TEAM.owner === true; } catch (e) { return false; } };
   const openSess = (id) => { try { if (window.M7Sessions && typeof M7Sessions.open === "function") M7Sessions.open(id); } catch (e) {} };
   function sessPill(r, ctx, big) {
     const i = sessText(r.sessionId, r.sessionName);
@@ -428,7 +434,7 @@
   function draw(el, ctx) {
     useView(el);
     const h = ctx.h, team = isTeam(ctx), name = clientName(ctx), all = rows(ctx);
-    if (team && st.s41 && all.some((r) => r.sessionId)) askSessions();          // round 7: the sessions' states for the labels
+    if (team && st.s41 && sessOwner() && all.some((r) => r.sessionId)) askSessions();          // round 7: the sessions' states for the labels
     st.filter = pickFilter(ctx, all);
     if (st.mine == null) st.mine = sget("mine", true);
     const base = mineOn(ctx) ? all.filter(isMine) : all;
@@ -592,16 +598,22 @@
       h("span", { class: "tk-c-due", role: "columnheader" }, sortBtn("due", "Due")),
       h("span", { class: "tk-c-st", role: "columnheader", text: "Status" }));
   }
-  function secondLine(r, ctx) {
+  function secondLine(r, ctx, el) {
     const h = ctx.h, bits = [];
-    if (r.link) bits.push(h("button", { type: "button", class: "tk-go", onclick: (e) => { e.stopPropagation(); openLink(r, ctx); } },
-      r.link.kind === "document" ? "Opens the document" : "Opens Content", h("span", { "aria-hidden": "true", text: " ›" })));
+    // [A5] a task tied to a document, a piece or a batch: its title opens that; "Details" opens the task window (to edit it,
+    // or to comment). A client's task whose document they cannot see yet behaves as a plain task.
+    const ls = linkState(r, ctx, () => { if (el && el.isConnected && el.querySelector(".tk-page")) draw(el, ctx); });
+    if (ls === "open" || ls === "hidden") {
+      bits.push(h("span", { class: "tk-go tk-gotext", text: r.link.kind === "document" ? "Opens the document" : r.link.kind === "batch" ? "Opens " + (r.link.key || "the batch") + " on Content" : "Opens the piece on Content" }));
+      bits.push(h("button", { type: "button", class: "tk-details", "aria-haspopup": "dialog", "aria-label": "Details of the task: " + r.title, onclick: (e) => { e.stopPropagation(); openWin(r.id, el, ctx, e.currentTarget); } }, "Details"));
+      if (ls === "hidden") bits.push(h("span", { class: "tk-tag wait", text: "Not shown to the client yet" }));
+    }
     else if (r.notes) bits.push(h("span", { class: "tk-what", text: r.notes.split(/\n/)[0].slice(0, 90) + (r.notes.length > 90 ? "…" : "") }));
     const n = (r.comments || []).filter((c) => isTeam(ctx) || !c.internal).length;
     if (n) bits.push(h("span", { class: "tk-c", text: n + (n === 1 ? " comment" : " comments") }));
     if (r.repeat) bits.push(h("span", { class: "tk-c", text: REPEAT[r.repeat] || "" }));
     if (isTeam(ctx)) {
-      if (st.s41 && r.sessionId) bits.push(sessPill(r, ctx));          // round 7: the session on it
+      if (st.s41 && r.sessionId && sessOwner()) bits.push(sessPill(r, ctx));          // round 7: the session on it ([E5] the board's owner only)
       if (r.workId && !st.inGroup && workName(r)) bits.push(h("span", { class: "tk-tag tk-worktag", text: workName(r) }));
       if (r.archived) bits.push(h("span", { class: "tk-tag", text: "Archived" }));
       if (r.internal) bits.push(h("span", { class: "tk-tag ours", text: "Internal" }));
@@ -619,13 +631,18 @@
       ? h("button", { type: "button", class: "tk-tick" + (r.done ? " on" : ""), html: TICK, "aria-label": r.done ? "Mark as not done" : "Mark as done", title: r.done ? "Mark as not done" : "Mark as done",
           onclick: () => setDone(r, !r.done, el, ctx) })
       : h("span", { class: "tk-tick tk-ours" + (r.done ? " on" : ""), html: TICK, title: r.done ? "Done" : "M7Alpha ticks this one" });
-    const name = h("button", { type: "button", class: "tk-name", "aria-haspopup": "dialog", onclick: (e) => openWin(r.id, el, ctx, e.currentTarget) },
+    // [A5] a task tied to a document (or a piece, or a batch): the title opens it, with a small mark so a click is no surprise
+    const ls = linkState(r, ctx, null), goes = ls === "open" || ls === "hidden", isDoc = goes && r.link.kind === "document";
+    const name = goes
+      ? h("button", { type: "button", class: "tk-name tk-linked", "aria-label": (isDoc ? "Open the document: " : "Open on Content: ") + r.title, title: isDoc ? "Opens the document" : "Opens Content", onclick: (e) => { e.stopPropagation(); openLink(r, ctx); } },
+          h("span", { class: "tk-docmark", "aria-hidden": "true", html: isDoc ? DOCI : PICI }), h("span", { class: "tk-t", text: r.title }))
+      : h("button", { type: "button", class: "tk-name", "aria-haspopup": "dialog", onclick: (e) => openWin(r.id, el, ctx, e.currentTarget) },
       h("span", { class: "tk-t", text: r.title }));
     if (isTeam(ctx) && st.sheet) return sheetRow(r, el, ctx, tick, name, isOpen);
     const row = h("div", { class: "tk-task" + (r.done ? " done" : "") + (isOpen ? " open" : "") + (r.internal ? " tk-int" : ""), "data-task": r.id, role: "row" },
       h("div", { class: "tk-line" },
         h("span", { class: "tk-c-tick", role: "cell" }, tick),
-        h("span", { class: "tk-c-task", role: "cell" }, name, secondLine(r, ctx)),
+        h("span", { class: "tk-c-task", role: "cell" }, name, secondLine(r, ctx, el)),
         h("span", { class: "tk-c-who", role: "cell" }, whoCell(r, el, ctx)),
         h("span", { class: "tk-c-due", role: "cell" }, dueCell(r, el, ctx)),
         h("span", { class: "tk-c-st", role: "cell" }, h("span", { class: "tk-st tk-st-" + stCls, text: stText }))));
@@ -639,7 +656,7 @@
     return h("div", { class: "tk-task" + (r.done ? " done" : "") + (isOpen ? " open" : "") + (r.internal ? " tk-int" : "") + (isStale(r) ? " tk-ispaused" : ""), "data-task": r.id, role: "row" },
       h("div", { class: "tk-line " + (allView ? "tk-g-all" : "tk-g-sheet") },
         h("span", { class: "tk-c-tick", role: "cell" }, tick),
-        h("span", { class: "tk-c-task", role: "cell" }, name, secondLine(r, ctx)),
+        h("span", { class: "tk-c-task", role: "cell" }, name, secondLine(r, ctx, el)),
         allView ? h("span", { class: "tk-c-cl", role: "cell" }, h("span", { class: "tk-clname" + (r.clientInternal ? " tk-ours" : ""), text: r.clientName || "" })) : null,
         h("span", { class: "tk-c-who", role: "cell" }, whoCell(r, el, ctx)),
         h("span", { class: "tk-c-work", role: "cell" }, workCell(r, el, ctx)),
@@ -893,6 +910,33 @@
       say(ctx, "The session is no longer shown on this task.");
       return true;
     } catch (e) { say(ctx, "That didn't save: " + (e.message || e)); return false; }
+  }
+  // ---------- [E3, Lee 3 Dec 2026] what the Sessions page's tasks panel needs (r4_tv.js): reads and the two saves above ----------
+  // the tasks that have a session, and every open task (studio_session_tasks, setup_41). null = it could not be read.
+  async function sessTasks() {
+    const ctx = hostCtx(); if (!ctx || !isTeam(ctx)) return null;
+    try { const d = await call(ctx, "studio_session_tasks", { p_open: true }); return d && d.v === 41 ? { tasks: d.tasks || [], open: d.open || [] } : null; } catch (e) { return null; }
+  }
+  async function sessAttach(t, sessionId, name) {          // the same save as the card's "Attach a task": a task not started becomes In progress
+    const ctx = hostCtx(); if (!ctx || !isTeam(ctx)) return false;
+    try { await call(ctx, "studio_task_session", { p_task: t.id, p_session: sessionId, p_name: name, p_status: t.status === "not_started" ? "in_progress" : null }); return true; }
+    catch (e) { sorry(ctx, e); return false; }
+  }
+  async function sessDetach(t, quiet) {          // the same words and the same save as the task window's "Take it off"
+    const ctx = hostCtx(); if (!ctx || !isTeam(ctx)) return false;
+    if (!quiet && !(await ctx.confirm(`Take the session off “${t.title}”? The session carries on; this task just stops showing it.`, "Take it off"))) return false;
+    try { await call(ctx, "studio_task_session", { p_task: t.id, p_clear: true }); if (!quiet) say(ctx, "The session is no longer shown on this task."); return true; }
+    catch (e) { sorry(ctx, e); return false; }
+  }
+  // any client's task, opened by the rules of the all-clients sheet: its document, its pieces on Content, else its window
+  async function openAny(id) {
+    const ctx = hostCtx(); if (!ctx || !isTeam(ctx)) return openTaskWin(id);
+    try {
+      const d = await once("all", () => call(ctx, "studio_tasks_all", {}));
+      const t = ((d && d.tasks) || []).find((x) => x.id === id), r = t ? normTeam(t) : null;
+      if (!r || !r.link || !r.link.kind) return openTaskWin(id);
+      return await openLink(r, ctx);
+    } catch (e) { return openTaskWin(id); }
   }
   async function saveField(r, patch, el, ctx) {
     useView(el);
@@ -1159,7 +1203,7 @@
     if (team && st.sheet) {
       out.push(field("Status", workCell(r, el, ctx)));
       // round 7 (setup_41): which session is on it, a link to its card, and taking it off
-      if (st.s41) {
+      if (st.s41 && sessOwner()) {          // [E5] the board's owner only
         out.push(r.sessionId
           ? field("Session", h("div", { class: "tk-wsess" }, sessPill(r, ctx, true),
               h("button", { type: "button", class: "tk-link tk-sessopen", text: "Open the session", onclick: () => openSess(r.sessionId) }),
@@ -1331,23 +1375,112 @@
     return h("label", { class: "tk-lab tk-inline" }, "About", sel);
   }
   // opening what a task points at
+  // [A5, Lee 2 Dec 2026] which documents can open: one read per client and side (the same read the reader uses), kept 60 s.
+  // A client's own read holds only the documents shown to them; ours holds every one, with shared_at / hidden_at.
+  const DOCS = new Map();
+  function docIndex(ctx, code) {
+    code = code || ctx.code;
+    const team = isTeam(ctx), key = (team ? "t|" : "c|") + code + "|" + (ctx.token || "");
+    const hit = DOCS.get(key);
+    if (hit && Date.now() - hit.at < 60000) return hit.p;
+    const p = Promise.resolve().then(() => (team ? ctx.rpc("get_documents_team", { p_client_code: code }) : ctx.rpc("get_documents", { p_token: ctx.token || null, p_client_code: code })))
+      .then((d) => new Map(((d && d.documents) || []).map((x) => [x.id, { doc: x, shown: team ? !!(x.shared_at && !x.hidden_at) : true }])), () => new Map());
+    const rec = { at: Date.now(), p, map: null }; DOCS.set(key, rec);
+    p.then((m) => { rec.map = m; });
+    return p;
+  }
+  // what a task's link does now: "open" (a click opens it), "hidden" (ours: it opens, but the client can't see it yet),
+  // "plain" (a client's task whose document they can't see: it behaves as a plain task, no mark), or null (no link)
+  function linkState(r, ctx, redraw) {
+    const l = r.link; if (!l || !l.kind) return null;
+    if (l.kind !== "document") return "open";
+    const team = isTeam(ctx), code = codeOf(r, ctx) || ctx.code, key = (team ? "t|" : "c|") + code + "|" + (ctx.token || "");
+    const rec = DOCS.get(key);
+    if (!rec || !rec.map) {
+      const p = docIndex(ctx, code);
+      if (redraw && !(rec && rec.waiting)) { const x = DOCS.get(key); x.waiting = true; p.then(() => { try { redraw(); } catch (e) {} }); }
+      return team ? "open" : "plain";
+    }
+    const i = rec.map.get(l.id);
+    if (team) return i && !i.shown ? "hidden" : "open";
+    return i ? "open" : "plain";
+  }
+  // [join-up C3] after that page change: choose the batch on the review wall (kept 2 minutes, this tab only)
+  const WANTK = "m7r-tk-want";
+  (function resumeWant() {
+    let w = null; try { w = JSON.parse(sessionStorage.getItem(WANTK) || "null"); } catch (e) { w = null; }
+    if (!w) return;
+    if (Date.now() - (w.at || 0) > 120000 || w.kind !== "batch") { try { sessionStorage.removeItem(WANTK); } catch (e) {} return; }
+    let n = 0;
+    const t = setInterval(() => {
+      n++;
+      if (n > 120) { clearInterval(t); try { sessionStorage.removeItem(WANTK); } catch (e) {} return; }
+      try {
+        const TV = window.R4TV;
+        if (typeof S === "undefined" || S.code !== w.code || !TV || !TV.on || !TV.on()) return;
+        const ids = TV.batchIds ? TV.batchIds(w.key) : [];
+        if (!ids.length && n < 40) return;            // the review wall's pieces are still loading
+        clearInterval(t); sessionStorage.removeItem(WANTK);
+        TV.content(ids.length ? { ids, idsLabel: w.key || "This task's pieces", idsFrom: w.from || "Chosen task" } : { stage: "all" });      // [D3b] the label says where it came from
+      } catch (e) {}
+    }, 500);
+  })();
+  // [join-up C3] the Internal workspace (?ws=internal) shows no client's Content or cards: from there every client is "another"
+  const onWorkspace = () => { try { return new URLSearchParams(location.search).get("ws") === "internal"; } catch (e) { return false; } };
   async function openLink(r, ctx) {
     const l = r.link; if (!l) return;
     const R4 = window.R4;
     try {
-      if (l.kind === "item") { if (R4 && typeof R4.go === "function") return R4.go("content", { open: l.id }); return ctx.open("review"); }
+      // [A6, Lee 2 Dec 2026] "it should automatically send them to the review page with the right filters on": our team goes to
+      // its own Content (the review wall) with exactly those pieces chosen (a "<batch> · N" line, switched on, in the Stage
+      // filter; "All stages" widens it), or that one piece's card open. A client goes to Content with the task's own filter
+      // on (the "Task" line), or that piece's card open.
+      const TV = window.R4TV;
+      // [D3b, 3 Dec 2026] where the press came from, for the label over the chosen pieces: the page in the address (Tasks or Home)
+      const from = (() => { try { const pg = new URLSearchParams(location.search).get("page"); return pg === "tasks" ? "From Tasks" : (!pg || pg === "home") ? "From Home" : "Chosen task"; } catch (e) { return "Chosen task"; } })();
+      let sameClient = false; try { sameClient = (codeOf(r, ctx) || ctx.code) === S.code && !onWorkspace(); } catch (e) {}
+      // [join-up C3, 2 Dec 2026] the all-clients sheet: a piece or a batch of ANOTHER client opens that client's Content with
+      // the same full page change the client switcher makes (teamGo); a batch is chosen there once the review wall is up
+      if (isTeam(ctx) && !sameClient && (l.kind === "item" || l.kind === "batch") && codeOf(r, ctx)) {
+        const code = codeOf(r, ctx);
+        try { sessionStorage.setItem(WANTK, JSON.stringify({ code, kind: l.kind, id: l.id || null, key: l.key || null, from: onWorkspace() ? "From all clients' tasks" : from, at: Date.now() })); } catch (e) {}
+        try { closeWin(); } catch (e) {}
+        location.search = "?c=" + encodeURIComponent(code) + "&page=content" + (l.kind === "item" ? "&open=" + encodeURIComponent(l.id) : "");
+        return;
+      }
+      if (isTeam(ctx) && TV && TV.on && TV.on() && sameClient && (l.kind === "item" || l.kind === "batch")) {
+        try { closeWin(); } catch (e) {}
+        if (l.kind === "item") { TV.content({ stage: "all" }); setTimeout(() => { try { TV.open(l.id); } catch (e) {} }, 400); return; }
+        const ids = TV.batchIds ? TV.batchIds(l.key) : [];
+        if (ids.length) return TV.content({ ids, idsLabel: l.key || "This task's pieces", idsFrom: from });
+        return TV.content({ stage: "all" });
+      }
+      if (l.kind === "item") { try { closeWin(); } catch (e) {} if (R4 && typeof R4.go === "function") return R4.go("content", { open: l.id }); return ctx.open("review"); }
       if (l.kind === "batch") {
+        try { closeWin(); } catch (e) {}
         let row = null; try { row = (window.R4D && R4D.rows ? R4D.rows() : []).find((x) => x.title === l.key || x.key === l.key); } catch (e) {}
         if (R4 && typeof R4.go === "function") return R4.go("content", row ? { row: row.key } : {});
         return ctx.open("review");
       }
       if (l.kind === "document") {
-        let doc = null;
-        try {
-          const d = isTeam(ctx) ? await ctx.rpc("get_documents_team", { p_client_code: ctx.code }) : await ctx.rpc("get_documents", { p_token: ctx.token || null, p_client_code: ctx.code });
-          doc = ((d && d.documents) || []).find((x) => x.id === l.id) || null;
-        } catch (e) {}
-        if (doc && window.M7Docs && typeof M7Docs.openReader === "function") return M7Docs.openReader(doc, ctx);
+        // [A5, Lee 2 Dec 2026] "the task should open the document itself": the same large card Zenco's and Numri's plans open
+        // in (R4C, with its walkthrough and its answer) when the document is a card on this client's page; otherwise its reader
+        const code = codeOf(r, ctx) || ctx.code;
+        const idx = await docIndex(ctx, code);
+        const info = idx.get(l.id) || null, doc = info ? info.doc : null;
+        if (isTeam(ctx) && info && !info.shown) say(ctx, "Not shown to the client yet.");
+        let sameClient = false; try { sameClient = code === S.code && !onWorkspace(); } catch (e) {}
+        if (sameClient && window.R4C && typeof R4C.open === "function" && window.R4D) {
+          const pid = "pc-document-" + l.id;
+          try { if (R4D.ready) await R4D.ready(); } catch (e) {}
+          let p = null; try { p = R4D.piece(pid); } catch (e) {}
+          if (p) { try { closeWin(); } catch (e) {} R4C.open(pid, { rowKey: R4D.rowOf(pid) }); return; }
+        }
+        if (doc && window.M7Docs && typeof M7Docs.openReader === "function") {
+          try { closeWin(); } catch (e) {}
+          try { return await M7Docs.openReader(doc, Object.assign({}, ctx, { code })); }
+          catch (e) { console.warn("M7Tasks document reader", e); }          // the reader could not draw it: the Documents page instead
+        }
         if (R4 && typeof R4.go === "function") return R4.go("docs");
         return ctx.open("docs");
       }
@@ -1691,7 +1824,19 @@
     const go = () => { const team = isTeam(ctx); return readFor(ctx).then((list) => list.filter((r) => !r.done && (team ? !r.forClient : r.forClient)).length, () => 0); };
     return !isTeam(ctx) && maybeTeam() ? waitForTeam(ctx).then(go) : go();      // as the page: no client read when the team is about to sign in
   }
-  function openTask(id) {
+  // [A5] Home's task lists (and the Calendar) call openTask: a task tied to something that can open opens it straight away;
+  // { details: true } (or a task that can't open anything) opens the task window as before
+  function openTask(id, opts) {
+    const ctx = hostCtx();
+    if ((opts && opts.details) || !ctx || !ctx.code) return openTaskWin(id);
+    readFor(ctx).then((list) => {
+      const r = (list || []).find((x) => x.id === id);
+      if (!r || !r.link || !r.link.kind) return openTaskWin(id);
+      if (r.link.kind !== "document") return openLink(r, ctx);
+      return docIndex(ctx, codeOf(r, ctx)).then(() => { const ls = linkState(r, ctx, null); return ls === "open" || ls === "hidden" ? openLink(r, ctx) : openTaskWin(id); });
+    }, () => openTaskWin(id));
+  }
+  function openTaskWin(id) {
     st.focus = id; st.openWant = id;
     const ctx = hostCtx();
     // our side, and the task is not on the page showing now (any client, from the Internal workspace): the window opens
@@ -1911,7 +2056,52 @@
     document.body.append(root); document.addEventListener("keydown", key, true);
     requestAnimationFrame(() => panel.querySelector("button, a")?.focus());
   }
-  window.M7Yes = { list: yesList, open: yesOpen, row: yesRow, done: yesDone, drop: yesDrop, age: yAge, tone: yTone, since: ySince };
+  window.M7Yes = { linkBtn: (y) => { const c = yesCtx(); return c ? yesLinkBtn(c, y) : null; }, list: yesList, open: yesOpen, row: yesRow, done: yesDone, drop: yesDrop, age: yAge, tone: yTone, since: ySince };
+
+  // ---------- [join-up C2, Lee 2 Dec 2026] a document's own tasks, for its review window (panel_docs.js) ----------
+  // Two shapes (Lee's point 4): "answer" = Review this document (done when they answer), "guide" = Do this, here's how (a
+  // to-do; the document is its guide; done when ticked, never by reading). The shape is jobs.link_role, a column that only
+  // exists once setup_44 has run: before that every document task reads as "answer" and s44 is false.
+  function roleOf(r) { const x = r && r.raw; const v = x && (x.link_role || (x.link && x.link.role)); return v === "guide" ? "guide" : "answer"; }
+  function hasRole(r) { const x = r && r.raw; return !!(x && ("link_role" in x || (x.link && typeof x.link === "object" && "role" in x.link))); }
+  function forDoc(docId, ctx, fresh) {
+    ctx = ctx || hostCtx();
+    if (!ctx || !ctx.code || !docId) return Promise.resolve([]);
+    return readFor(ctx, fresh).then((list) => (list || []).filter((r) => r.link && r.link.kind === "document" && r.link.id === docId && !(r.raw && r.raw.archived_at)).map((r) => ({
+      id: r.id, title: r.title, due: r.due, done: r.done, forClient: r.forClient, forMe: r.forMe, canTick: !!r.canTick, internal: !!r.internal,
+      who: r.whoName || "", role: roleOf(r), s44: hasRole(r), linkSetAt: (r.raw && r.raw.link_set_at) || null })), () => []);
+  }
+  async function docSave(id, patch, ctx) {             // ours only: the same save as the Tasks page
+    ctx = ctx || hostCtx(); if (!isTeam(ctx)) throw new Error("not_allowed");
+    const r = await call(ctx, "studio_task_team_save", { p_client_code: ctx.code, p_id: id, p_patch: patch });
+    cache.clear(); return r && r.task;
+  }
+  async function docTick(id, done, ctx) {              // a client ticks their own to-do; ours ticks any
+    ctx = ctx || hostCtx();
+    if (isTeam(ctx)) return docSave(id, { done: !!done }, ctx);
+    const r = await write(ctx, "studio_task_done", { p_job: id, p_done: !!done }); cache.clear(); return r && r.task;
+  }
+  async function docPeople(ctx) {                      // ours only: the client's people, for "Who is it for?"
+    ctx = ctx || hostCtx(); if (!isTeam(ctx)) return [];
+    try { const r = await once("t|" + ctx.code, () => call(ctx, "studio_tasks_team", { p_client_code: ctx.code })); return (r && r.people) || []; } catch (e) { return []; }
+  }
+  // "Do this, here's how": a task for the client, tied to the document, shape "guide". Before setup_44 the shape cannot be
+  // stored (the database ignores link_role and the small save for it is missing): it is saved as a linked task, and
+  // { roleSaved: false } tells the page to say so plainly.
+  async function docAddTodo(o, ctx) {
+    ctx = ctx || hostCtx(); if (!isTeam(ctx)) throw new Error("not_allowed");
+    const patch = { title: String(o.title || "").trim(), client_sees: true, link_kind: "document", link_id: o.docId, link_role: "guide" };
+    if (o.due) patch.due_on = o.due;
+    if (o.forWho) patch.for = o.forWho;
+    const r = await call(ctx, "studio_task_team_save", { p_client_code: ctx.code, p_id: null, p_patch: patch });
+    const task = r && r.task;
+    let roleSaved = !!(task && task.link_role === "guide");
+    if (task && !roleSaved) {
+      try { const x = await call(ctx, "studio_task_team_link_role", { p_client_code: ctx.code, p_id: task.id, p_role: "guide" }); roleSaved = !!(x && x.ok); } catch (e) { roleSaved = false; }
+    }
+    cache.clear();
+    return { task, roleSaved };
+  }
 
   // ---------- the registration ----------
   window.M7Tasks = {
@@ -1920,6 +2110,8 @@
     summary, openTask, menuCount, setFilter, parseDay, parseMin, fmtMin, renderAll, overview, datePicker: (a, v, f) => datePicker(a, v, f, hostCtx()),
     closeTask: () => closeWin(),          // round 7: "Open the session" leaves the task window first
     roundTimer, beatNow: () => beat(), _act: () => { lastAct = Date.now(); },
+    sessTasks, sessAttach, sessDetach, openAny,          // [E3] the Sessions page's tasks panel
+    forDoc, docSave, docTick, docPeople, docAddTodo,          // [join-up C2] a document's own tasks, for its review window
     refreshCalendar: () => { cache.clear(); const g = calGrid(calRoot()); if (g) g._tkDone = false; decorateCalendar(); },
     _state: st,
   };

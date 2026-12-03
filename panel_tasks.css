@@ -523,6 +523,25 @@ body.r4.night .tk-wsteps > .tk-task.open { background: var(--r4-inner); }
   .tk-yesact, .tk-yesbtns { grid-column: 2; justify-content: flex-start; }
 }
 body.r4 .tk-yes .tk-yesname, body.r4 .tk-wname .tk-wt { font-weight: 800; }   /* Release 4 sets button text to its own weight */
+/* [E6, Lee 3 Dec 2026: "these are not aligned, some are indented to the right"] every row of "Waiting on your yes" sits on the
+   SAME fixed columns: the label and action line start at one left edge on every row, and the three buttons each have a
+   column of their own, the first one the same width whichever words it carries ("Open the draft" / "Copy the draft's
+   path"); a row without a draft keeps its Done and Drop in their columns. Long action lines wrap inside their column.
+   Laptops only; phones (under 900 px) keep their stacked rows. */
+@media (min-width: 900px) {
+  .tk-yes { grid-template-columns: 14px minmax(0, 1fr) 230px 340px; }
+  .tk-yesact { overflow-wrap: anywhere; }
+  .tk-yesbtns { display: grid; grid-template-columns: 176px 76px 76px; gap: 6px; justify-content: end; }
+  .tk-yesbtns > .tk-btn { width: 100%; box-sizing: border-box; justify-content: center; text-align: center; white-space: nowrap; margin: 0; }
+  .tk-yesbtns > .tk-yesopen { grid-column: 1; }
+  .tk-yesbtns > .tk-yesdone { grid-column: 2; }
+  .tk-yesbtns > .tk-yesdrop { grid-column: 3; }
+}
+/* a narrower laptop window (900 to 1179 px): the action line goes under the title, still on one fixed column */
+@media (min-width: 900px) and (max-width: 1179.98px) {
+  .tk-yes { grid-template-columns: 14px minmax(0, 1fr) 340px; grid-template-areas: "dot name btns" ". act btns"; }
+  .tk-yes > .tk-yesdot { grid-area: dot; } .tk-yes > .tk-yest { grid-area: name; } .tk-yes > .tk-yesact { grid-area: act; } .tk-yes > .tk-yesbtns { grid-area: btns; }
+}
 
 /* ---------- [round 7, Lee 2 Dec 2026, setup_41] the session on a task, and "Ready for you" (our side only) ----------
    A small label beside the task ("Claude · working" / "Astra · needs you" / "Claude · finished", or the session's name
@@ -548,3 +567,16 @@ body.r4.night .tk-worksel.tk-w-ready, body.r4.night .tk-tag.tk-readytag { backgr
   .tk-s41 .tk-thead.tk-g-sheet, .tk-s41 .tk-line.tk-g-sheet { grid-template-columns: 30px minmax(200px, 1fr) 116px 126px 76px 72px 86px 84px; }
   .tk-s41 .tk-thead.tk-g-all, .tk-s41 .tk-line.tk-g-all { grid-template-columns: 30px minmax(180px, 1fr) 92px 116px 126px 76px 72px 86px 84px; }
 }
+
+/* [A5 / A6, Lee 2 Dec 2026] a task tied to a document (or a piece, or a batch): its title opens that, with a small mark;
+   "Details" opens the task window; ours shows "Not shown to the client yet" while the client can't see the document */
+.tk-name.tk-linked { display: inline-flex; align-items: flex-start; gap: 7px; text-align: left; }
+.tk-docmark { width: 16px; height: 16px; flex: none; display: inline-flex; margin-top: 2px; color: var(--teal, #3d6d72); }
+.tk-docmark svg { width: 16px; height: 16px; display: block; }
+.tk-name.tk-linked:hover .tk-t { text-decoration: underline; text-underline-offset: 2px; }
+.tk-gotext { font-size: 12.5px; font-weight: 600; color: var(--ink-2, #3c4a4d); }
+.tk-details { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; height: 22px; padding: 0 9px; border-radius: 7px; cursor: pointer;
+  font-size: 12px; font-weight: 600; color: var(--ink, #111214); border: 1px solid var(--line, rgba(17,18,20,.14)); background: var(--card, #faf9f6); }
+.tk-details:hover { border-color: var(--ink-2, #3c4a4d); }
+.tk-details:focus-visible { outline: 2px solid var(--ink, #111214); outline-offset: 2px; }
+.tk-go.tk-gotext { text-decoration: none; cursor: default; background: none; border: 0; padding: 0; }          /* [A5] words only: the title and Details are the buttons */

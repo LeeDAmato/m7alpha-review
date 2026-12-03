@@ -109,8 +109,9 @@
         h("button", { class: "dc-round dc-close", type: "button", "aria-label": "Close", onclick: () => close() }, icon(ctx, "x"))));
     const foot = !opts.noFoot && !hasWalk(doc) && doc.ask === "answer" && doc.waiting && isVisitor(ctx) ? answerBox(doc, ctx, () => close()) : null;    // a walk-through answers on its own card (part 30)
     const full = fullLink(ctx, doc);
+    const tb = opts.noTask ? null : taskBox(doc, ctx, null);          // [join-up C2] a to-do's guide opens here: its task shows too
     const box = h("div", { class: "dc-reader", role: "dialog", "aria-modal": "true", "aria-label": doc.title }, bar,
-      full ? h("div", { class: "dc-rfull" }, full) : null, body, foot ? h("div", { class: "dc-rfoot" }, foot) : null);
+      full ? h("div", { class: "dc-rfull" }, full) : null, tb ? h("div", { class: "dc-rtask" }, tb) : null, body, foot ? h("div", { class: "dc-rfoot" }, foot) : null);
     document.body.append(box);
     document.documentElement.classList.add("dc-noscroll");
     setZoom(zoom);
@@ -177,6 +178,107 @@
     const cm = h("button", { class: "dc-btn dc-ghost", type: "button", onclick: (e) => send("comment", e.currentTarget) }, "Send comment");
     wrap.append(...(noAsk ? [] : [h("p", { class: "dc-ask", text: "M7Alpha would like your answer on this." })]), h("div", { class: "dc-row" }, ok), ta, h("div", { class: "dc-row" }, cm));
     return wrap;
+  }
+
+  // ---------- [join-up C2, Lee 2 Dec 2026] the document's task, inside its review window and its reader ----------
+  // Lee's four points: (1) Approve, or "I've read it" (opening a document they were asked to read), ticks the task; "Ask for
+  // changes" (a comment) does not: we see "Changes asked". (2) A new version keeps the same task and the same link
+  // (panel_docs_admin.py doc-replace updates the same document row, so its id stays) and, once setup_44 has run, puts the
+  // task back to waiting. (3) Defaults by type, on the Documents page. (4) Two shapes: "Review this document" (done when
+  // they answer) and "Do this, here's how" (a to-do; this document is its guide; done when ticked, never by reading).
+  // Ours: each tied task editable (title, due date, done), "Details", and "Copy link". The client's: read only, plus
+  // "Mark as done" on a to-do they may tick. Fails soft: no task code, no tasks, a failed read = nothing new shows.
+  const SHAPE = { answer: "Review this document", guide: "Do this, here's how" };
+  const TBOX = new Map();              // last list per side, client and document: a redraw fills at once (no flicker)
+  const lastSince = (doc, since) => { const a = (doc.answers || []).filter((x) => !since || !x.created_at || x.created_at >= since); return a.length ? a[a.length - 1] : null; };
+  const askedSince = (doc, card) => doc.ask_client_at || (card && card.created_at) || null;
+  function docLinkFor(ctx, id) {
+    let base = ""; try { base = typeof CLIENT_URL !== "undefined" && CLIENT_URL ? CLIENT_URL : location.origin + location.pathname; } catch (e) { base = location.origin + location.pathname; }
+    return base + "?c=" + encodeURIComponent(ctx.code) + "&open=" + encodeURIComponent("pc-document-" + id);
+  }
+  async function copyDocLink(ctx, id, b) {
+    const u = docLinkFor(ctx, id); let ok = false;
+    try { ok = typeof copyText === "function" ? await copyText(u) : (await navigator.clipboard.writeText(u), true); } catch (x) { ok = false; }
+    ctx.toast(ok ? "Link copied. It opens this document for them." : "Copy this link: " + u);
+    if (ok && b) { b.textContent = "Link copied"; setTimeout(() => { if (b.isConnected) b.textContent = "Copy link"; }, 2500); }
+  }
+  const dueText = (d) => { if (!d) return ""; const t = new Date(d + "T12:00:00"); return isNaN(t) ? "" : ((new Date(d + "T23:59:59") < new Date() ? "Was due " : "Due ") + day(d + "T12:00:00")).replace(/ /g, " "); };      // kept on one line
+  function taskBox(doc, ctx, card, opts) {
+    opts = opts || {};
+    const h = ctx.h, T = window.M7Tasks, team = !!ctx.team;
+    const box = h("section", { class: "dc-taskbox", "aria-label": "The task for this document", hidden: true });
+    if (!doc || !doc.id) return box;
+    const key = (team ? "t|" : "c|") + (ctx.code || "") + "|" + doc.id;
+    const since = askedSince(doc, card);
+    const status = (t) => {
+      if (t.done) return ["Done", "done"];
+      if (t.role === "answer" && (lastSince(doc, t.linkSetAt || since) || {}).decision === "comment") return ["Changes asked", "chg"];
+      if (!team) return t.forClient ? ["Waiting for you", "wait"] : ["With M7Alpha", "ours"];
+      return t.forClient ? ["Waiting for them", "wait"] : ["With M7Alpha", "ours"];
+    };
+    // a change in one box (the review window can hold two: its side and the page view) redraws every box of this document
+    const reload = () => { TBOX.delete(key); try { dispatchEvent(new CustomEvent("m7docs-task", { detail: { key } })); } catch (e) { go(true); } };
+    const onChange = (e) => { if (!box.isConnected) { removeEventListener("m7docs-task", onChange); return; } if (e.detail && e.detail.key === key) go(true); };
+    addEventListener("m7docs-task", onChange);
+    const save = async (t, patch, btn, said) => {
+      if (btn) busy(btn, true);
+      try { await T.docSave(t.id, patch, ctx); ctx.toast(said || "Saved"); reload(); }
+      catch (e) { if (btn) busy(btn, false); ctx.toast("That didn't save: " + (e.message || e)); }
+    };
+    const tick = async (t, done, btn) => {
+      busy(btn, true);
+      try { await T.docTick(t.id, done, ctx); ctx.toast(done ? "Marked as done." : "Marked as not done."); reload(); }
+      catch (e) { busy(btn, false); ctx.toast(e && e.code === "name" ? NAME_FIRST : "That didn't save. Please try again."); }
+    };
+    const row = (t, under) => {
+      const [stText, stCls] = status(t);
+      // [D3a, 3 Dec 2026] under the document's own "Review this document" heading (ours), a tied task is listed by its own
+      // name, not under the same heading a second time; only a to-do keeps its "Do this, here's how" tag (a different ask)
+      const tag = under ? (t.role === "guide" ? h("span", { class: "dc-tshape dc-tshape-sm", text: SHAPE.guide }) : null) : h("span", { class: "dc-tshape", text: SHAPE[t.role] || SHAPE.answer });
+      const chip = h("span", { class: "dc-tstate dc-ts-" + stCls, text: stText });
+      if (team) {
+        const ti = h("input", { type: "text", class: "dc-tin", value: t.title, maxlength: "300", "aria-label": "The task" });
+        ti.addEventListener("change", () => { const v = ti.value.trim(); if (v && v !== t.title) save(t, { title: v }, null, "Task renamed"); else ti.value = t.title; });
+        ti.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); ti.blur(); } });
+        const du = h("input", { type: "date", class: "dc-date-in", value: t.due || "", "aria-label": "Due date" });
+        du.addEventListener("change", () => save(t, { due_on: du.value || "" }, null, du.value ? "Due date set" : "Due date taken off"));
+        const done = h("button", { type: "button", class: "dc-btn dc-ghost dc-tbtn", onclick: (e) => tick(t, !t.done, e.currentTarget) }, t.done ? "Reopen" : "Mark as done");
+        const det = h("button", { type: "button", class: "dc-btn dc-ghost dc-tbtn", onclick: () => { try { T.openTask(t.id, { details: true }); } catch (e) {} } }, "Details");
+        return h("div", { class: "dc-trow" + (under ? " dc-trow-under" : "") }, h("div", { class: "dc-tline" }, under ? h("b", { class: "dc-tname", text: t.title }) : null, tag, chip, t.who ? h("span", { class: "dc-twho", text: "For " + t.who }) : null),
+          h("div", { class: "dc-tedit" }, h("label", { class: "dc-lab dc-tl" }, "Task", ti), h("label", { class: "dc-lab dc-tl" }, "Due", du)),
+          h("div", { class: "dc-row dc-wrap" }, done, det));
+      }
+      const mine = t.role === "guide" && t.canTick;
+      return h("div", { class: "dc-trow" }, h("div", { class: "dc-tline" }, tag, chip),
+        h("p", { class: "dc-ttitle" }, h("b", { text: t.title }), t.due ? h("span", { class: "dc-tdue", text: " · " + dueText(t.due) }) : null),
+        mine ? h("div", { class: "dc-row dc-wrap" }, h("button", { type: "button", class: "dc-btn " + (t.done ? "dc-ghost" : "dc-ok"), onclick: (e) => tick(t, !t.done, e.currentTarget) },
+                 t.done ? "Mark as not done" : [icon(ctx, "ok"), "Mark as done"]),
+               t.done ? null : h("span", { class: "dc-hint", text: "Reading the guide doesn't tick it. Press this when it's done." })) : null);
+    };
+    function fill(list) {
+      list = list || [];
+      const own = team && doc.ask && doc.ask !== "none" ? (() => {      // ours: the document's own "Review this document" card
+        const last = lastSince(doc, since), chg = last && last.decision === "comment";
+        const st = doc.waiting ? ["Waiting for them", "wait"] : chg ? ["Changes asked", "chg"] : doc.ask === "read" ? ["Read", "done"] : last ? ["Approved", "done"] : ["Answered", "done"];
+        return h("div", { class: "dc-trow" }, h("div", { class: "dc-tline" }, h("span", { class: "dc-tshape", text: SHAPE.answer }), h("span", { class: "dc-tstate dc-ts-" + st[1], text: st[0] })),
+          h("p", { class: "dc-ttitle" }, doc.ask === "answer" ? "Asked for an answer" : "Asked to read it", doc.answer_by ? h("span", { class: "dc-tdue", text: " · " + dueText(doc.answer_by) }) : null));
+      })() : null;
+      if (!list.length && !own && !team) { box.hidden = true; box.replaceChildren(); return; }
+      const old = !team ? false : list.some((t) => !t.s44);
+      box.hidden = false;
+      const canLink = !opts.noCopy && !!(card || doc.waiting || (doc.shared_at && !doc.hidden_at));     // a link that would open for them
+      box.replaceChildren(...[h("h4", { class: "dc-th", text: list.length + (own ? 1 : 0) > 1 ? "Tasks" : "Task" }), ...(own ? [own] : []), ...list.map((t) => row(t, !!own)),
+        !list.length && !own && team ? h("p", { class: "dc-hint", text: "No task yet. On the Documents page, \u201cSend to client as a task\u201d makes one." }) : null,
+        old ? h("p", { class: "dc-hint", text: "Until the database update (part 44): any answer, a comment too, ticks a task tied to this document." }) : null,
+        team && canLink ? h("div", { class: "dc-row dc-wrap" }, h("button", { type: "button", class: "dc-btn dc-ghost dc-copylink", title: "A link that opens this document for them", onclick: (e) => copyDocLink(ctx, doc.id, e.currentTarget) }, "Copy link")) : null].filter(Boolean));
+    }
+    function go(fresh) {
+      if (!T || typeof T.forDoc !== "function") { fill([]); return; }
+      T.forDoc(doc.id, ctx, fresh).then((list) => { TBOX.set(key, list); fill(list); }, () => fill(TBOX.get(key) || []));
+    }
+    if (TBOX.has(key)) fill(TBOX.get(key));
+    go(false);
+    return box;
   }
 
   // ---------- the drop box ----------
@@ -322,13 +424,60 @@
       catch (e) { busy(btn, false); ctx.toast("That didn't work: " + e.message); }
     };
     const teamDoc = (d) => {
-      const state = d.hidden_at ? "Taken off their pages" : !d.shared_at ? "Not shown to them yet" : d.waiting ? "Card on their Review page, waiting" : d.ask_client_at ? "Card done" : "On their Documents page";
+      // [join-up C2] "Changes asked": their last answer since it was sent is a comment (Lee: not done; we see "changes asked")
+      const chg = d.ask_client_at && !d.waiting && (lastSince(d, d.ask_client_at) || {}).decision === "comment";
+      const state = d.hidden_at ? "Taken off their pages" : !d.shared_at && !d.waiting ? "Not shown to them yet" : d.waiting ? "A task on their Home page, waiting for them" : chg ? "Changes asked (they sent a comment)" : d.ask_client_at ? "Task done" : "On their Documents page";
+      // [A5] "Copy link": the client's shared address with this document open (never a sign-in token). [join-up C2] also for a
+      // document that is only shown (a guide): the link then opens it in the reader on their page.
+      const shown = !!(d.shared_at && !d.hidden_at);
+      const copyBtn = d.waiting || shown ? h("button", { class: "dc-btn dc-ghost dc-copylink", type: "button", title: d.waiting ? "A link that opens this document's review window on their Home page" : "A link that opens this document on their page",
+        onclick: (e) => copyDocLink(ctx, d.id, e.currentTarget) }, "Copy link") : null;
       const date = h("input", { type: "date", class: "dc-date-in", "aria-label": "Answer by", value: d.answer_by_set || "" });
+      // [join-up C2, Lee's point 3] the usual choice by type: proposals and plans ask for an answer, guides ask them to read
+      // it, reports are just shown. The suggested button is the dark one; the others stay there.
+      const DEF = { proposal: "answer", plan: "answer", guide: "read", report: "show" }[d.kind] || null;
+      const KLOW = (KIND[d.kind] || "document").toLowerCase();
+      const defLine = DEF ? h("p", { class: "dc-hint dc-defline", text: `Suggested for a ${KLOW}: ` + (DEF === "answer" ? "ask for an answer." : DEF === "read" ? "ask them to read it." : "just show it on their Documents page.") }) : null;
+      const cls = (m) => "dc-btn " + (DEF ? (DEF === m ? "dc-main" : "dc-ghost") : "dc-main");
+      // [join-up C2, Lee's point 4] two shapes: "They answer the document" or "It's a to-do with this document as the guide"
+      const SHKEY = "shape:" + d.id;
+      let shape = store.get(SHKEY, "answer") === "guide" ? "guide" : "answer";
+      const rid = "dc-shape-" + d.id.replace(/[^a-z0-9-]/gi, "");
+      const ansRow = h("div", { class: "dc-row dc-wrap dc-ansrow" });
+      const todoRow = h("div", { class: "dc-todo" });
+      const showShape = () => { ansRow.hidden = shape !== "answer"; todoRow.hidden = shape !== "guide"; };
+      const radio = (v, label) => { const i = h("input", { type: "radio", name: rid, value: v, checked: shape === v });
+        i.addEventListener("change", () => { if (i.checked) { shape = v; store.set(SHKEY, v); showShape(); } });
+        return h("label", { class: "dc-shopt" }, i, h("span", { text: label })); };
+      const shapes = h("div", { class: "dc-shapes", role: "radiogroup", "aria-label": "What kind of task" }, radio("answer", "They answer the document"), radio("guide", "It\u2019s a to-do with this document as the guide"));
+      const todoT = h("input", { type: "text", class: "dc-tin dc-todoin", maxlength: "300", placeholder: "What should they do? For example: move your WhatsApp number", "aria-label": "What should they do?" });
+      const todoDue = h("input", { type: "date", class: "dc-date-in", "aria-label": "Due date" });
+      const who = h("select", { class: "dc-tin dc-whosel", "aria-label": "Who is it for?" }, h("option", { value: "", text: "Anyone at " + clientName }));
+      try { if (window.M7Tasks && M7Tasks.docPeople) M7Tasks.docPeople(ctx).then((ps) => { (ps || []).forEach((p) => who.append(h("option", { value: p.id, text: p.name }))); if ((ps || []).length === 1) who.value = ps[0].id; }); } catch (e) {}
+      const sendTodo = async (e) => {
+        const btn = e.currentTarget, title = todoT.value.trim();
+        if (!title) { todoT.focus(); ctx.toast("Write what they should do first."); return; }
+        if (!window.M7Tasks || !M7Tasks.docAddTodo) { ctx.toast("Tasks aren't loaded on this page yet. Please try again."); return; }
+        const ok = await ctx.confirm(`${clientName} will get a to-do: "${title}". This document is its guide` + (shown ? "" : ", and it will also show on their Documents page") + ". It is done when they tick it, not when they read the guide.", "Send the to-do");
+        if (!ok) return;
+        busy(btn, true);
+        try {
+          if (!shown) await call(ctx, "document_share", { p_id: d.id, p_on: true });
+          const r = await M7Tasks.docAddTodo({ docId: d.id, title, due: todoDue.value || null, forWho: who.value || null }, ctx);
+          ctx.toast(r && r.roleSaved ? "To-do sent, with this document as its guide." : "To-do sent. Until the database update (part 44) it may also tick itself when someone answers the document.");
+          store.set(SHKEY, null); await load(); ctx.refresh && ctx.refresh();
+        } catch (x) { busy(btn, false); ctx.toast("That didn't work: " + (x.message || x)); }
+      };
+      todoRow.append(h("div", { class: "dc-row dc-wrap" }, h("label", { class: "dc-lab dc-tl dc-grow" }, "What should they do?", todoT)),
+        h("div", { class: "dc-row dc-wrap" }, h("label", { class: "dc-lab dc-tl" }, "Who is it for?", who), h("label", { class: "dc-lab dc-tl" }, "Due", todoDue),
+          h("button", { class: "dc-btn dc-main", type: "button", onclick: sendTodo }, "Send the to-do")),
+        h("p", { class: "dc-hint", text: "Done when they tick it, not when they read the guide." }));
       const ask = (mode) => async (e) => {
         const btn = e.currentTarget;
-        const ok = await ctx.confirm(`${clientName} will see this on their Review page${mode === "answer" ? " and be asked for an answer" : ""}.`, mode === "answer" ? "Ask for an answer" : "Ask them to read it");
+        // [A5, Lee 2 Dec 2026] a document sent for review is ONE task on the client's Home (its large review window opens from it)
+        const ok = await ctx.confirm(`${clientName} will get this as a task on their Home page${mode === "answer" ? ", asking for an answer" : ", asking them to read it"}. It opens in the large review window.`, "Send to client as a task");
         if (!ok) return;
-        act(btn, [["document_set_ask", { p_id: d.id, p_ask: mode }], ["ask_client", { p_kind: "document", p_id: d.id, p_answer_by: date.value || null }]], "Card is on their Review page");
+        act(btn, [["document_set_ask", { p_id: d.id, p_ask: mode }], ["ask_client", { p_kind: "document", p_id: d.id, p_answer_by: date.value || null }]], "Sent as a task on their Home page");
       };
       const opens = (d.opens || []).map((o) => h("li", {}, `${o.name || "Someone"}: first opened ${when(o.first_opened_at)}` + (o.open_count > 1 ? `, ${o.open_count} times` : "") + (o.downloaded_at ? ", downloaded" : "")));
       const answers = (d.answers || []).map((a) => h("li", {}, `${a.name}${a.shared ? " (shared link)" : ""}: ${a.decision === "approve" ? "Approved" : "Comment"}${a.comment ? " - " + a.comment : ""} (${when(a.created_at)})`));
@@ -350,13 +499,19 @@
           h("p", { class: "dc-ournote", text: "Only M7Alpha sees who opened it and when." }),
           h("div", { class: "dc-row dc-wrap" },
             !d.shared_at || d.hidden_at
-              ? h("button", { class: "dc-btn dc-ghost", type: "button", onclick: async (e) => { const btn = e.currentTarget; if (await ctx.confirm(`${clientName} will see this on their Documents page.`, "Show it")) act(btn, [["document_share", { p_id: d.id, p_on: true }]], "Shown on their Documents page"); } }, "Show on their Documents page")
+              ? h("button", { class: "dc-btn " + (DEF === "show" ? "dc-main" : "dc-ghost"), type: "button", onclick: async (e) => { const btn = e.currentTarget; if (await ctx.confirm(`${clientName} will see this on their Documents page.`, "Show it")) act(btn, [["document_share", { p_id: d.id, p_on: true }]], "Shown on their Documents page"); } }, "Show on their Documents page")
               : h("button", { class: "dc-btn dc-ghost", type: "button", onclick: (e) => act(e.currentTarget, [["document_share", { p_id: d.id, p_on: false }]], "Taken off their pages") }, "Take it off their pages"),
             d.waiting
-              ? h("button", { class: "dc-btn dc-ghost", type: "button", onclick: (e) => act(e.currentTarget, [["document_unask", { p_id: d.id }]], "Card taken back") }, "Take the card back")
-              : [h("label", { class: "dc-lab" }, "Answer by ", date),
-                 h("button", { class: "dc-btn dc-main", type: "button", onclick: ask("read") }, "Ask them to read it"),
-                 h("button", { class: "dc-btn dc-main", type: "button", onclick: ask("answer") }, "Ask for an answer")])));
+              ? [h("button", { class: "dc-btn dc-ghost", type: "button", onclick: (e) => act(e.currentTarget, [["document_unask", { p_id: d.id }]], "Task taken back") }, "Take the task back"), copyBtn]
+              : [copyBtn]),
+          d.waiting ? null : (() => {         // [join-up C2] "Send to client as a task:", in two shapes
+            ansRow.append(h("label", { class: "dc-lab" }, "Answer by ", date),
+              h("button", { class: cls("read"), type: "button", onclick: ask("read") }, "Ask them to read it"),
+              h("button", { class: cls("answer"), type: "button", onclick: ask("answer") }, "Ask for an answer"));
+            showShape();
+            return h("div", { class: "dc-send" }, h("span", { class: "dc-lab dc-sendlab", text: "Send to client as a task:" }), shapes, ansRow, todoRow, defLine);
+          })(),
+          taskBox(d, ctx, null, { noCopy: true })));        // the row above has its own Copy link
     };
     async function load() {
       try {
@@ -535,6 +690,7 @@
       // the page view set one comment for the whole document (st.all); the slides go back to a comment for each slide
       if (P < 2) top.push(h("p", { class: "wtc-slides" }, h("button", { type: "button", class: "linkbtn wtp-switch", onclick: () => { st.view = "slides"; st.n = 1; st.all = false; redraw(); } }, `See the short version (${total} slide${total === 1 ? "" : "s"})`)));
       if (ctx.team) top.push(h("p", { class: "dc-ournote", text: (doc.opens || []).length ? (doc.opens || []).map((o) => `${o.name}: first opened ${when(o.first_opened_at)}`).join(" · ") : "Not opened yet (only we see this)." }));
+      top.push(taskBox(doc, ctx, card));        // [join-up C2]
       // the toolbar's Download presses this: the card's own file is the whole document now, so it is always "Download (PDF)"
       const dl = doc.file_path ? h("a", { class: "dc-full", href: fileUrl(ctx, doc, true), download: doc.file_name || "document.pdf", tabindex: "-1",
         onclick: () => { if (visitor) recordOpen(ctx, doc, "download").catch(() => {}); } }, "Download (PDF)") : null;
@@ -662,7 +818,8 @@
         "aria-roledescription": "slides", "aria-label": (card.title || "Document") + ", slides" },
         head, ...(card.note ? [h("p", { class: "dc-note wt-note" }, h("b", { text: "From M7Alpha: " }), card.note)] : []),
         slide, ...end, ...err, nav, ...(acts ? [acts] : []), ...(cmt ? [cmt] : []), links,
-        ...(ctx.team ? [h("p", { class: "dc-ournote", text: (doc.opens || []).length ? (doc.opens || []).map((o) => `${o.name}: first opened ${when(o.first_opened_at)}`).join(" · ") : "Not opened yet (only we see this)." })] : []));
+        ...(ctx.team ? [h("p", { class: "dc-ournote", text: (doc.opens || []).length ? (doc.opens || []).map((o) => `${o.name}: first opened ${when(o.first_opened_at)}`).join(" · ") : "Not opened yet (only we see this)." })] : []),
+        taskBox(doc, ctx, card));               // [join-up C2]
       // arrow keys when the card has focus (not while typing); a swipe left or right on a phone
       box.addEventListener("keydown", (e) => {
         if (e.target.closest && e.target.closest("textarea, input")) return;
@@ -709,6 +866,7 @@
           text: dueLine(ctx, doc) }),
         fullLink(ctx, doc) ? h("p", { class: "dc-fullrow" }, fullLink(ctx, doc)) : null,
         ctx.team ? h("p", { class: "dc-ournote", text: (doc.opens || []).length ? (doc.opens || []).map((o) => `${o.name}: first opened ${when(o.first_opened_at)}`).join(" · ") : "Not opened yet (only we see this)." }) : null,
+        taskBox(doc, ctx, card),                // [join-up C2]
         h("div", { class: "dc-row" }, h("button", { class: "dc-btn dc-main", type: "button", onclick: open }, "Open full screen")),
         doc.ask === "answer" && isVisitor(ctx) ? answerBox(doc, ctx, null, true) : (doc.ask === "read" && isVisitor(ctx) ? h("p", { class: "dc-hint", text: "This card goes once you've opened it." }) : null))));
   }
@@ -741,6 +899,7 @@
       ...(doc.waiting ? [dot(), h("span", { class: "dc-due wt-due" + (late ? " dc-late" : ""), text: dueLine(ctx, doc) })] : []), dot(), count)];
     if (card.note) top.push(h("p", { class: "dc-note wt-note wtc-note" }, h("b", { text: "From M7Alpha: " }), card.note));
     if (ctx.team) top.push(h("p", { class: "dc-ournote", text: (doc.opens || []).length ? (doc.opens || []).map((o) => `${o.name}: first opened ${when(o.first_opened_at)}`).join(" · ") : "Not opened yet (only we see this)." }));
+    top.push(taskBox(doc, ctx, card));          // [join-up C2] the task, inside the review window
     // the plain card's own answer part: hidden on a laptop until the toolbar's Comment opens its box (index.html's rules)
     const body = h("div", { class: "dc-cbody" },      // (the ask line is on the top line already: one .dc-due per card)
       h("div", { class: "dc-row" }, h("button", { class: "dc-btn dc-main wtp-hidden", type: "button", tabindex: "-1", onclick: open }, "Open full screen")),
@@ -796,7 +955,7 @@
     return dropZone(ctx, { small: !opts.big, jobId: opts.jobId, label: opts.label || "Attach files", after: opts.after });
   }
 
-  window.M7Docs = { dropButton, openReader: (doc, ctx) => reader(doc, ctx) };
+  window.M7Docs = { dropButton, openReader: (doc, ctx) => reader(doc, ctx), taskBox: (doc, ctx, card) => taskBox(doc, ctx, card) };      // [join-up C2] taskBox for the review window
 
   (window.StudioPanelsQueue ||= []).push({
     name: "docs",

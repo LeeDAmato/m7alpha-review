@@ -44,6 +44,7 @@
   const W = {
     brands: {      // [2 Dec 2026] the first note for people with more than one brand
       note: ["You look after more than one brand", "Click Switch brand to move between them. Each brand has its own content, calendar and tasks."],
+      noteNarrow: ["You look after more than one brand", "Click your brand's name here to move between them. Each brand has its own content, calendar and tasks."],
     },
     home: {
       hero: ["Start here", "This black box shows what we need from you next. Click Open to see it."],
@@ -54,11 +55,11 @@
       month: ["Your month in numbers", "These boxes show your leads this month. A lead is a person who asked about your service. Click a box to see your reports."],
       soon: ["Coming up", "These posts go out next. Click one to see it. Click Open the Calendar to see the whole month."],
       soonNone: ["Coming up", "Posts that go out soon show here. Click Open the Calendar to see the whole month."],
-      help: ["Questions? Write to us", "Click Message M7Alpha to send us a note. Click How it works to see these tips again."],
-      helpOnly: ["See these tips again", "Click How it works to see these tips again, on any page."],
+      help: ["Questions? Write to us", "Click Message to send us a note. Click Help to see these tips again."],
+      helpOnly: ["See these tips again", "Click Help to see these tips again, on any page."],
     },
     content: {      // [27 Nov 2026] Lee: about this page only (filters, a closer look); approve, download and next are in the open card
-      find: ["Find a piece fast", "Type a word to search. Or click a button to see one kind, or one task. Click All to see everything again."],
+      find: ["Find a piece fast", "Type a word to search. Or pick a filter to see one kind, or one task. Click All to see everything again."],
       tile: ["Take a closer look", "Move your mouse over a picture to see it bigger. Click it to open the full piece."],
     },
     calendar: {
@@ -166,7 +167,8 @@
   function brandLine() {          // inside the menu's brand box, under "Signed in as…"
     const box = document.querySelector("#sidenav.r4-menu .r4-client"); if (!box) return;
     const had = box.querySelector(".r4t-swl");
-    if (!r4on() || !manyBrands()) { if (had) had.remove(); return; }
+    // [D1, 3 Dec 2026] in the narrow menu's panel the brands are listed right there (r4_shell.js): no line, no second list
+    if (!r4on() || !manyBrands() || box.closest(".r4-cpop")) { if (had) had.remove(); return; }
     if (had) return;
     const btn = E("button", { type: "button", class: "r4t-swl brandsw", "aria-haspopup": "menu", "aria-expanded": "false", onclick: openSwitch },
       E("span", { class: "r4t-swi", "aria-hidden": "true", html: SWAP }), E("span", { class: "r4t-swt", text: "Switch brand" }));
@@ -176,7 +178,9 @@
   try {
     if (typeof renderSideNav === "function") { const rsn = renderSideNav; renderSideNav = function () { const out = rsn.apply(this, arguments); try { brandLine(); } catch (e) {} return out; }; }
   } catch (e) {}
-  const brandStep = () => (manyBrands() ? step(W.brands.note, first("#sidenav .r4t-swl")) : null);
+  // [D1, 3 Dec 2026] the narrow menu has no "Switch brand" line: the note lights the brand button at the top of the menu
+  const brandTarget = () => first("#sidenav .r4t-swl") || first("#sidenav.r4-menu .r4-cbtn");
+  const brandStep = () => (manyBrands() ? step(first("#sidenav .r4t-swl") ? W.brands.note : W.brands.noteNarrow, brandTarget()) : null);
   // the other brands arrive a moment after the page (loadBrands): the tips wait for that read, at most 5 seconds
   const BR = { done: false, at: 0 };
   try {
@@ -299,7 +303,7 @@
     ],
   };
   function helpStep() {
-    const help = all("#sidenav .r4-foot-b").find((b) => vis(b) && /How it works/.test(txt(b)));
+    const help = all("#sidenav .r4-foot-b").find((b) => vis(b) && (b.dataset.k === "help" || /How it works/.test(txt(b))));      // [A1] the narrow menu calls it "Help"
     const msg = first("#sidenav .r4-msg");
     if (help && msg) return step(W.home.help, [help, msg]);
     return help ? step(W.home.helpOnly, help) : null;
@@ -415,7 +419,7 @@
   function contextGone() {
     if (!T) return true;
     if (!r4on() || innerWidth < 901) return true;
-    if (T.set === "brands") return cardOpen() || !first("#sidenav .r4t-swl");          // it comes back when the line can be seen again
+    if (T.set === "brands") return cardOpen() || !brandTarget();          // it comes back when the line can be seen again
     if (T.set.startsWith("card")) return cardFam() !== T.set;
     return pageKey() !== T.set || cardOpen();          // a card opened over the page (Back, a link): the page's set gives way
   }
@@ -559,7 +563,7 @@
     // [2 Dec 2026] more than one brand: the brand note comes first; every other set waits until it is closed with Got it
     if (!brandsKnown()) return null;
     if (manyBrands() && !brandSeen()) {
-      if (blocked() || cardOpen() || !first("#sidenav .r4t-swl")) return null;
+      if (blocked() || cardOpen() || !brandTarget()) return null;
       return { set: "brands", sig: "brands" };
     }
     if (lget(OFF)) return null;

@@ -267,3 +267,42 @@ body.night .ld-att.ld-att-wait { background: rgba(241,155,31,.18); color: #f7c98
 .ld-courses td.ld-nowrap { white-space: normal; min-width: 56px; }      /* the start date may take two lines ("7 Oct / 2026") */
 /* small grey words on the cream: darker in day (they measured 3.5:1 against the 4.5 needed; night is unchanged) */
 .ld-grp, .ld-empty, .ld-th { color: #4a5557; }
+
+/* [D2, Lee 3 Dec 2026] Pointers is its own line under the enquiry's row (laptop table), not a tall narrow column: a small
+   "Pointers" label at its left, two lines until "Show all", then the whole text with each numbered point on its own line.
+   It is as wide as the part of the table on screen (--ld-vis, set by panel_leads.js) and stays put when the table scrolls
+   sideways. The width it freed goes to Notes and to "Wants more of" / "Anything else". Phones keep their cards. */
+.ld-tr.ld-hasptr .ld-td { border-bottom-color: transparent; }
+.ld-ptrrow > td { padding: 0 10px 10px; border-bottom: 1px solid #ebe8e1; vertical-align: top; }
+.ld-ptrbox { position: sticky; left: 10px; box-sizing: border-box; width: calc(var(--ld-vis, 100%) - 20px); max-width: 100%; display: flex; align-items: flex-start; gap: 12px;
+  padding: 8px 12px; border-radius: 12px; background: #F4F1EC; }
+.ld-ptrlab { flex: none; width: 64px; padding-top: 1px; font-size: 11px; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; color: #4a5557; }
+.ld-ptrtext { flex: 1 1 auto; min-width: 0; font-size: 13.5px; line-height: 1.45; white-space: pre-line; overflow-wrap: break-word; color: var(--ink);
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.ld-ptrrow.ld-ptropen .ld-ptrtext { display: block; -webkit-line-clamp: unset; overflow: visible; }
+.ld-ptrbtn { flex: none; align-self: flex-end; border: 1px solid var(--line); background: #FAF9F6; color: var(--ink); border-radius: 9px; padding: 4px 10px; font: inherit; font-size: 12.5px;
+  font-weight: 700; cursor: pointer; white-space: nowrap; }
+.ld-ptrbtn:hover { border-color: var(--ink-2); }
+.ld-ptrbtn:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.ld-ptrbtn[hidden] { display: none; }
+.ld-tr.ld-hasptr:hover .ld-td, .ld-tr:has(+ .ld-ptrrow:hover) .ld-td, .ld-tr.ld-hasptr:hover + .ld-ptrrow > td, .ld-ptrrow:hover > td, .ld-ptrrow.ld-opened > td { background: #F4F1EC; }
+.ld-tr.ld-hasptr:hover + .ld-ptrrow .ld-ptrbox, .ld-ptrrow:hover .ld-ptrbox, .ld-ptrrow.ld-opened .ld-ptrbox { background: #EDE9E1; }
+.ld-ptrrow.ld-opened > td { border-bottom-color: transparent; }
+.ld-ptrrow.ld-dup .ld-ptrtext { color: var(--ink-3); }
+/* the freed width: Notes wider, the two answers ("Wants more of", "Anything else") wider so they take fewer lines */
+.ld-table .ld-c-notes { width: 220px; min-width: 220px; }
+.ld-table td.ld-c-Wantsmoreof .ld-cell, .ld-table td.ld-c-Anythingelse .ld-cell { max-width: 260px; min-width: 160px; }
+/* below about 1,800 px the 13 columns scroll sideways anyway: there the two answers keep 190 px and Notes 240 px, so a
+   long answer takes a few lines instead of many; at 2,000 px the whole table still fits with the answers at 160 px (measured: 1,790 px of 1,790) */
+@media (max-width: 1799px) { .ld-table td.ld-c-Wantsmoreof .ld-cell, .ld-table td.ld-c-Anythingelse .ld-cell { min-width: 190px; } .ld-table .ld-c-notes { width: 240px; min-width: 240px; } }
+body.night .ld-ptrrow > td { border-color: rgba(244,241,236,.08); }
+body.night .ld-ptrbox { background: #2a2a2e; }
+body.night .ld-ptrlab { color: rgba(244,241,236,.6); }
+body.night .ld-ptrtext { color: #F4F1EC; }
+body.night .ld-ptrbtn { background: #212124; color: #F4F1EC; border-color: rgba(244,241,236,.16); }
+body.night .ld-ptrbtn:hover { border-color: rgba(244,241,236,.4); }
+body.night .ld-ptrbtn:focus-visible { outline-color: #F4F1EC; }
+body.night .ld-tr.ld-hasptr:hover .ld-td, body.night .ld-tr:has(+ .ld-ptrrow:hover) .ld-td, body.night .ld-tr.ld-hasptr:hover + .ld-ptrrow > td, body.night .ld-ptrrow:hover > td,
+body.night .ld-ptrrow.ld-opened > td { background: #26262a; }
+body.night .ld-tr.ld-hasptr:hover + .ld-ptrrow .ld-ptrbox, body.night .ld-ptrrow:hover .ld-ptrbox, body.night .ld-ptrrow.ld-opened .ld-ptrbox { background: #303035; }
+body.night .ld-ptrrow.ld-dup .ld-ptrtext { color: rgba(244,241,236,.5); }

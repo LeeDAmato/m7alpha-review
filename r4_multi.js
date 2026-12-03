@@ -317,6 +317,8 @@
   }
   const scTop = () => (DR.sc ? DR.sc.scrollTop : 0);
   function tilesOf() {
+    if (DR.kind === "team" && !DR.root.isConnected) DR.root = document.querySelector("#work.r4tv-content") || DR.root;          // [A4] the page drew again
+    if (DR.kind === "client" && !DR.root.isConnected) DR.root = content() || DR.root;
     if (DR.kind === "team") return [...DR.root.querySelectorAll(".wt[data-id]")].map((t) => ({ t, id: t.dataset.id, el: t.querySelector(".r4tv-pic") || t }));
     return [...DR.root.querySelectorAll(".r4p-tile")].filter((t) => !t.dataset.chain && t.offsetParent !== null).map((t) => ({ t, id: tileId(t), el: t.firstElementChild || t })).filter((x) => x.id && canAnswer(pieceOf(x.id)));
   }
@@ -348,16 +350,44 @@
     if (dy && DR.sc) { const before = DR.sc.scrollTop; DR.sc.scrollTop += dy; if (DR.sc.scrollTop !== before) dragPaint(); }
     if (dy) DR.raf = requestAnimationFrame(dragTick);
   }
+  // [A4, Lee 2 Dec 2026] "drag to select without pressing Select multiple first": on the review wall and Content (our team's
+  // and a client's), pressing the mouse on EMPTY space between or beside the tiles and dragging a box starts selecting
+  // straight away, exactly as if Select multiple had been pressed first. A press on a tile (its picture) only starts a box
+  // while Select multiple is already on, so opening a tile, selecting text and the browser's own picture drag stay as they
+  // were. A move under 8 px is a click. Mouse only (touch keeps what it has).
+  function idleMode() {
+    try {
+      if (teamView() && window.R4TV && R4TV.on() && R4TV.canSelect && R4TV.canSelect() && !R4TV.select().on) { const r = document.querySelector("#work.r4tv-content"); return r ? { kind: "team", root: r } : null; }
+    } catch (e) {}
+    if (!CS.on && clientSide() && !B.el) {
+      let any = false; try { any = R4D.pieces().some(canAnswer); } catch (e) {}
+      if (any) return { kind: "client", root: content() };
+    }
+    return null;
+  }
+  const NOT_EMPTY = "button, a, input, textarea, select, label, [contenteditable], .r4tv-bar, #r4mc-bar, .r4rail, .r4p-top, .r4p-filters, .r4p-views, .r4tv-types, .r4m-types, .r4p-ftasks, .r4m-bar, .r4p-rowh, .r4p-lith, .r4p-meta, .r4p-tile, .wt, .r4p-empty, .r4m-empty, .r4p-above, p, h1, h2, h3, b, small";
   document.addEventListener("pointerdown", (e) => {
     if (e.pointerType !== "mouse" || e.button !== 0) return;
-    const m = dragMode(); if (!m || !m.root || !m.root.contains(e.target)) return;
+    let m = dragMode(), idle = false;
+    if (!m) {
+      const im = idleMode();
+      if (!im || !im.root || !im.root.contains(e.target) || (e.target.closest && e.target.closest(NOT_EMPTY))) return;
+      m = im; idle = true;
+    }
+    if (!m || !m.root || !m.root.contains(e.target)) return;
+    if (idle) {          // not yet selecting: wait for the move (no preventDefault, so a plain click stays a plain click)
+      Object.assign(DR, { on: true, live: false, idle: true, x0: e.clientX, y0: 0, x: e.clientX, y: e.clientY, kind: m.kind, root: m.root, sc: scroller(m.root), hit: new Set() });
+      DR.y0 = e.clientY + scTop();
+      return;
+    }
+    if (e.target.closest(".r4rail")) return;
     // only a tile or empty space starts it: not the buttons, filters, search box or the bars
     const tgt = e.target.closest("button, a, input, textarea, select, label, [contenteditable], .r4tv-bar, #r4mc-bar");
     const onTile = m.kind === "team" ? e.target.closest(".wt[data-id] .r4tv-pic") : e.target.closest(".r4p-tile");
     if (tgt && !onTile) return;
     if (m.kind === "team" && e.target.closest(".r4p-top, .r4p-filters, .r4p-views, .r4tv-types")) return;
     if (m.kind === "client" && e.target.closest(".r4p-top, .r4p-filters, .r4p-views, .r4m-types, .r4p-ftasks")) return;
-    Object.assign(DR, { on: true, live: false, x0: e.clientX, y0: 0, x: e.clientX, y: e.clientY, kind: m.kind, root: m.root, sc: scroller(m.root), hit: new Set() });
+    Object.assign(DR, { on: true, live: false, idle: false, x0: e.clientX, y0: 0, x: e.clientX, y: e.clientY, kind: m.kind, root: m.root, sc: scroller(m.root), hit: new Set() });
     DR.y0 = e.clientY + scTop();
     e.preventDefault();          // no text selection, no dragging of the picture
   }, true);
@@ -365,7 +395,12 @@
     if (!DR.on || e.pointerType !== "mouse") return;
     DR.x = e.clientX; DR.y = e.clientY;
     if (!DR.live) {
-      if (Math.hypot(DR.x - DR.x0, DR.y + scTop() - DR.y0) < 6) return;
+      if (Math.hypot(DR.x - DR.x0, DR.y + scTop() - DR.y0) < 8) return;          // [A4] under 8 px is a click
+      if (DR.idle) {          // [A4] the box starts: Select multiple goes on first, as if it had been pressed
+        DR.idle = false;
+        if (DR.kind === "team") { try { R4TV.selStart(); } catch (x) {} DR.root = document.querySelector("#work.r4tv-content") || DR.root; if (!(window.R4TV && R4TV.select().on)) { DR.on = false; return; } }
+        else { cStart(); if (!CS.on) { DR.on = false; return; } }
+      }
       DR.live = true;
       DR.base = new Set(DR.kind === "team" ? R4TV.select().ids : CS.ids);
       DR.box = E("div", { class: "r4mc-lasso", "aria-hidden": "true" }); document.body.append(DR.box);

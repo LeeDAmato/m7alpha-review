@@ -12,7 +12,8 @@
 (function () {
   "use strict";
   const st = { data: null, ctx: null, el: null, tab: "open", q: "", f: { outcome: "", source: "", topic: "", date: "", from: "", to: "" },
-    sort: { key: "@date", dir: -1 }, limit: 100, open: new Set(), history: null, adding: false, undo: null, remind: "", allCols: false };
+    sort: { key: "@date", dir: -1 }, limit: 100, open: new Set(), history: null, adding: false, undo: null, remind: "", allCols: false,
+    ptrOpen: new Set() };      // [D2, 3 Dec 2026] enquiries whose Pointers line is shown in full
 
   // ---------- small helpers ----------
   const skey = (k) => "m7r-ld:" + k;
@@ -227,24 +228,50 @@
     if (!ctx.phone()) wrap.append(h("button", { type: "button", class: "ld-link ld-allcols", text: st.allCols ? "Show only the usual columns" : "Show all columns (as on the sheet, hidden ones too)", onclick: () => { st.allCols = !st.allCols; draw(); } }));
     return wrap;
   }
+  // [D2, Lee 3 Dec 2026] "Pointers" (our long note on an enquiry, often 80 to 150 words) made a column about 140 px wide, so one
+  // enquiry ran to 35 lines and a screen showed one lead. On the laptop table it is no longer a column: it is its own line
+  // across the table, directly under that enquiry's row (same block), with a small "Pointers" label, two lines until "Show
+  // all" (or the row's arrow, which opens the enquiry's details as before and now shows the Pointers in full too). The
+  // phone's cards, the search and the Excel file are unchanged (Pointers stays a column in the file).
+  const isPtr = (c) => /^pointers$/i.test(String((c && (c.label || c.key)) || "").trim());
+  function ptrRow(l, text, span, label) {
+    const h = st.ctx.h, open = st.ptrOpen.has(l.id), id = "ld-ptr-" + String(l.id).replace(/[^\w-]/g, "");
+    return h("tr", { class: "ld-ptrrow" + (open ? " ld-ptropen" : "") + (st.open.has(l.id) ? " ld-opened" : "") + (l.dup_of ? " ld-dup" : ""), "data-id": l.id },
+      h("td", { class: "ld-ptrcell", colspan: String(span) },
+        h("div", { class: "ld-ptrbox" },
+          h("span", { class: "ld-ptrlab", text: label || "Pointers" }),
+          h("div", { class: "ld-ptrtext", id, text }),
+          h("button", { type: "button", class: "ld-ptrbtn", "aria-expanded": String(open), "aria-controls": id, "aria-label": (open ? "Show less of the pointers for " : "Show all the pointers for ") + (l.name || "this enquiry"),
+            text: open ? "Show less" : "Show all", onclick: () => { open ? st.ptrOpen.delete(l.id) : st.ptrOpen.add(l.id); draw(); } }))));
+  }
   function table(rows) {
-    const h = st.ctx.h, cols = shownCols();
+    const h = st.ctx.h, all = shownCols(), ptr = all.find(isPtr) || null, cols = ptr ? all.filter((c) => c !== ptr) : all;
     const th = (c) => h("th", { class: "ld-th ld-g-" + c.group + " ld-c-" + c.key.replace(/[^a-z_]/gi, ""), scope: "col", "aria-sort": st.sort.key === c.key ? (st.sort.dir > 0 ? "ascending" : "descending") : "none" },
       h("button", { type: "button", class: "ld-sortbtn", onclick: () => { st.sort = { key: c.key, dir: st.sort.key === c.key ? -st.sort.dir : (c.key === "@date" ? -1 : 1) }; draw(); } },
         c.label, h("span", { class: "ld-arrow", text: st.sort.key === c.key ? (st.sort.dir > 0 ? "▲" : "▼") : "" })));
     const tbody = h("tbody", {});
     rows.forEach((l) => {
-      const tr = h("tr", { class: "ld-tr" + (l.dup_of ? " ld-dup" : "") + (st.open.has(l.id) ? " ld-opened" : ""), "data-id": l.id });
+      const pv = ptr ? String(val(l, ptr.key) || "").trim() : "";
+      const tr = h("tr", { class: "ld-tr" + (l.dup_of ? " ld-dup" : "") + (st.open.has(l.id) ? " ld-opened" : "") + (pv ? " ld-hasptr" : ""), "data-id": l.id });
       cols.forEach((c) => tr.append(h("td", { class: "ld-td ld-c-" + c.key.replace(/[^a-z_]/gi, "") }, cellFor(l, c))));
       tr.append(h("td", { class: "ld-td ld-act" }, h("button", { type: "button", class: "ld-iconbtn", "aria-label": "More about " + (l.name || "this enquiry"), "aria-expanded": String(st.open.has(l.id)),
-        html: ICON.more, onclick: () => { st.open.has(l.id) ? st.open.delete(l.id) : st.open.add(l.id); draw(); } })));
+        html: ICON.more, onclick: () => { if (st.open.has(l.id)) { st.open.delete(l.id); st.ptrOpen.delete(l.id); } else { st.open.add(l.id); st.ptrOpen.add(l.id); } draw(); } })));
       tbody.append(tr);
-      if (st.open.has(l.id)) tbody.append(h("tr", { class: "ld-detailrow" }, h("td", { colspan: String(cols.length + 1) }, detail(l))));
+      if (pv) tbody.append(ptrRow(l, pv, cols.length + 1, ptr.label));
+      if (st.open.has(l.id)) tbody.append(h("tr", { class: "ld-detailrow" }, h("td", { colspan: String(cols.length + 1) }, detail(l, !!pv))));
     });
     const tw = h("div", { class: "ld-tablewrap" }, h("table", { class: "ld-table" }, h("thead", {}, h("tr", {}, cols.map(th), h("th", { class: "ld-th", scope: "col" }, h("span", { class: "ld-vh", text: "More" })))), tbody));
     // [25 Nov 2026] when the table is wider than its frame it scrolls sideways inside it; say so, once, above it
     const hint = h("p", { class: "ld-scrollhint", hidden: true, text: "Scroll the table sideways to see every column. Outcome and Notes stay in place." });
-    const fit = () => { if (tw.isConnected) hint.hidden = !(tw.scrollWidth > tw.clientWidth + 1); };
+    const fit = () => {
+      if (!tw.isConnected) return;
+      hint.hidden = !(tw.scrollWidth > tw.clientWidth + 1);
+      // [D2] the Pointers line is as wide as the part of the table on screen (it stays put when the table scrolls sideways);
+      // "Show all" shows only when the two lines hide some of the text
+      tw.style.setProperty("--ld-vis", Math.max(320, tw.clientWidth - 2) + "px");
+      tw.querySelectorAll(".ld-ptrrow").forEach((r) => { const t = r.querySelector(".ld-ptrtext"), b = r.querySelector(".ld-ptrbtn");
+        if (t && b && !r.classList.contains("ld-ptropen")) b.hidden = !(t.scrollHeight > t.clientHeight + 1); });
+    };
     requestAnimationFrame(fit); addEventListener("resize", fit);
     return h("div", { class: "ld-tablebox" }, hint, tw);
   }
@@ -348,10 +375,10 @@
         onclick: () => { st.open.has(l.id) ? st.open.delete(l.id) : st.open.add(l.id); draw(); } }),
       st.open.has(l.id) ? detail(l) : null);
   }
-  function detail(l) {
+  function detail(l, ptrShown) {
     const h = st.ctx.h, s = S();
     const skip = new Set(["@outcome", "@notes", "@last_contacted", "@days", "@attention"]);
-    const facts = (s.columns || []).filter((c) => !skip.has(c.key)).map((c) => [c.label, c.key === "@date" || c.key === "@latest" ? whenOrDay(val(l, c.key)) : String(val(l, c.key))]).filter(([, v]) => v !== "");
+    const facts = (s.columns || []).filter((c) => !skip.has(c.key) && !(ptrShown && isPtr(c))).map((c) => [c.label, c.key === "@date" || c.key === "@latest" ? whenOrDay(val(l, c.key)) : String(val(l, c.key))]).filter(([, v]) => v !== "");
     if (l.subs > 1) facts.push(["Submissions kept", String(l.subs)]);
     if (l.place === "archive") facts.push(["Archived on", fmtDate(l.archived_on, true)], ["Why archived", l.why || ""], ["Outcome recorded on", fmtDate(l.recorded_on, true)]);
     const who = [l.outcome_by && ["Outcome", l.outcome_by, l.outcome_at], l.notes_by && ["Notes", l.notes_by, l.notes_at], l.lc_by && ["Last contacted", l.lc_by, l.lc_at]].filter(Boolean);

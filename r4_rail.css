@@ -1,0 +1,103 @@
+/* [A2, Lee 2 Dec 2026] The filter column beside the narrow menu (r4_rail.js). Laptop only (901 px and wider); phones
+   keep what they had. The Studio's own colours (--r4p-* / --r4-*), day and night; nothing pure white or black.
+   1100 px and wider: a 196 px column, fixed, full height, its own scroll; 12 + 112 (menu) + 12 + 196 + 12 = 348 px to
+   the work. 901 to 1099 px: one row on top, folded until "Filters" is pressed. */
+.r4rail-tab { display: none; }
+@media (min-width: 901px) {
+  body.r4 .r4rail { box-sizing: border-box; font-family: var(--r4-font); color: var(--r4p-ink); }
+  body.r4 .r4rail[hidden] { display: none !important; }
+  body.r4 .r4rail-head { display: flex; align-items: center; gap: 8px; }
+  body.r4 .r4rail-t { flex: 1; font-size: 13px; font-weight: 700; letter-spacing: .02em; color: var(--r4p-ink); }
+  body.r4 .r4rail-fold, body.r4 .r4rail-tog { all: unset; box-sizing: border-box; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; color: var(--r4p-ink2); }
+  body.r4 .r4rail-fold { width: 30px; height: 30px; border-radius: 9px; border: 1px solid var(--r4p-line); background: var(--r4p-card); }
+  body.r4 .r4rail-fold:hover { color: var(--r4p-ink); border-color: var(--r4p-ink2); }
+  body.r4 .r4rail-fold svg { width: 16px; height: 16px; }
+  body.r4 .r4rail-fold:focus-visible, body.r4 .r4rail-tog:focus-visible, body.r4 .r4rail-tab:focus-visible { outline: 2px solid var(--r4p-ink); outline-offset: 2px; }
+  body.r4 .r4rail-g { margin: 0 0 14px; }
+  body.r4 .r4rail-g[hidden] { display: none !important; }
+  body.r4 .r4rail-lab { margin: 0 0 6px 2px; font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--r4p-lab); }
+  /* the groups' own boxes lose their row look */
+  body.r4 .r4rail .r4rail-c > .r4p-filters, body.r4 .r4rail .r4rail-c > .r4m-types, body.r4 .r4rail .r4rail-c > .tk-filters { margin: 0; }
+  body.r4 .r4rail .r4m-sw { margin: 0; width: 100%; max-width: none; }
+  body.r4 .r4rail .r4m-search { width: 100%; max-width: none; box-sizing: border-box; }
+
+  /* ---------- the column (1100 px and wider) ---------- */
+  body.r4.r4rail-col.hasside { padding-left: 348px; }
+  body.r4.r4rail-col .r4rail { position: fixed; z-index: 42; left: 136px; top: 12px; bottom: 12px; width: 196px; display: flex; flex-direction: column;
+    background: var(--r4p-frame); border-radius: 20px; padding: 14px 0 0; }
+  body.r4.r4rail-col .r4rail-head { padding: 0 12px 10px 16px; }
+  body.r4.r4rail-col .r4rail-tog { display: none; }
+  body.r4.r4rail-col .r4rail-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 2px 10px 12px; scrollbar-width: thin; }
+  /* one row per choice, the count at the right, the chosen row clearly marked */
+  body.r4.r4rail-col .r4rail .r4rail-c > :is(.r4p-filters, .r4m-types, .tk-filters, .tk-seg) { display: flex; flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: 1px; }
+  body.r4.r4rail-col .r4rail :is(.r4p-fchip, .tk-fb, .tk-segb) { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 7px; width: 100%; min-height: 32px; height: auto; padding: 6px 9px;
+    border-radius: 9px; font-size: 13px; font-weight: 500; line-height: 1.25; color: var(--r4p-ink2) !important; background: none; border: 0; cursor: pointer; text-align: left; }
+  body.r4.r4rail-col .r4rail :is(.r4p-fchip, .tk-fb, .tk-segb):hover { background: var(--r4p-sel); color: var(--r4p-ink) !important; }
+  body.r4.r4rail-col .r4rail :is(.r4p-fchip, .tk-fb, .tk-segb)[aria-pressed="true"] { background: var(--r4p-btn); color: var(--r4p-btnink) !important; font-weight: 600; }
+  body.r4.r4rail-col .r4rail :is(.r4p-fchip, .tk-fb, .tk-segb):focus-visible { outline: 2px solid var(--r4p-ink); outline-offset: -2px; }
+  body.r4.r4rail-col .r4rail :is(.r4p-fchip, .tk-fb, .tk-segb):disabled { opacity: .5; cursor: default; }
+  body.r4 .r4rail .r4rail-l { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  body.r4 .r4rail .r4rail-s { display: none; }
+  body.r4 .r4rail .r4rail-n { flex: none; margin-left: auto; font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--r4p-lab); }
+  body.r4 .r4rail [aria-pressed="true"] .r4rail-n { color: inherit; opacity: .85; }
+  body.r4.r4rail-col .r4rail .r4p-ch { flex: none; }
+  body.r4.r4rail-col .r4rail .r4ws-fsep { display: none; }
+  /* Tasks: the search box, the drop-downs and the tick boxes stacked */
+  body.r4.r4rail-col .r4rail .r4rail-c > .tk-q, body.r4.r4rail-col .r4rail .tk-tools .tk-input { width: 100%; max-width: none; min-width: 0; box-sizing: border-box; }
+  body.r4.r4rail-col .r4rail .r4rail-c > .tk-tools { display: flex; flex-direction: column; align-items: stretch; gap: 8px; margin: 0; flex-wrap: nowrap; }
+  body.r4.r4rail-col .r4rail .tk-tools .tk-seg { width: 100%; }
+  body.r4.r4rail-col .r4rail .tk-tools .tk-check { margin: 0; font-size: 13px; }
+
+  /* ---------- folded: the work takes the full width; a slim tab at the menu's edge brings the column back ---------- */
+  body.r4.r4rail-folded .r4rail-tab { all: unset; box-sizing: border-box; position: fixed; z-index: 44; left: 124px; top: 84px; width: 24px; height: 64px; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 4px; border-radius: 0 10px 10px 0; background: var(--r4p-card); border: 1px solid var(--r4p-line); border-left: 0;
+    box-shadow: 0 2px 8px rgba(17,17,17,.08); color: var(--r4p-ink2); cursor: pointer; }
+  body.r4.r4rail-folded .r4rail-tab:hover { color: var(--r4p-ink); }
+  body.r4.r4rail-folded .r4rail-tab svg { width: 14px; height: 14px; display: block; }
+  body.r4.r4rail-folded .r4rail-tab .r4rail-dot { display: none; position: absolute; top: 5px; right: 4px; width: 8px; height: 8px; border-radius: 50%; background: var(--r4p-dot-wait); box-shadow: 0 0 0 2px var(--r4p-card); }
+  body.r4.r4rail-folded .r4rail-tab.r4rail-has .r4rail-dot { display: block; }
+
+  /* ---------- the row (901 to 1099 px): "Filters" folds the groups open and shut ---------- */
+  body.r4.r4rail-row .r4rail { margin: -4px 0 16px; }
+  body.r4.r4rail-row .r4rail-t, body.r4.r4rail-row .r4rail-fold { display: none; }
+  body.r4.r4rail-row .r4rail-tog { gap: 7px; height: 34px; padding: 0 14px; border-radius: 10px; background: var(--r4p-card); border: 1px solid var(--r4p-line); font-size: 13.5px; font-weight: 600; color: var(--r4p-ink); }
+  body.r4.r4rail-row .r4rail-tog svg { width: 15px; height: 15px; }
+  body.r4.r4rail-row .r4rail-tog[aria-expanded="true"] { background: var(--r4p-btn); color: var(--r4p-btnink); border-color: var(--r4p-btn); }
+  body.r4.r4rail-row .r4rail:not(.r4rail-open) .r4rail-body { display: none; }
+  body.r4.r4rail-row .r4rail-body { margin-top: 12px; padding: 14px 16px 2px; border-radius: 16px; background: var(--r4p-card); border: 1px solid var(--r4p-line); }
+  body.r4.r4rail-row .r4rail-g { display: flex; align-items: flex-start; gap: 12px; }
+  body.r4.r4rail-row .r4rail-lab { flex: 0 0 74px; margin: 9px 0 0; }
+  body.r4.r4rail-row .r4rail-c { flex: 1; min-width: 0; }
+  body.r4.r4rail-row .r4rail .r4rail-s { display: inline; }
+  body.r4.r4rail-row .r4rail .r4rail-n { margin-left: 0; color: inherit; font-size: inherit; font-weight: inherit; }
+  body.r4.r4rail-row .r4rail .r4rail-l { flex: none; }
+  body.r4.r4rail-row .r4rail .r4rail-c > .tk-tools { flex-wrap: wrap; }
+  body.r4.r4rail-row .r4rail .r4rail-glist { display: none; }          /* the session list is the column's only */
+}
+/* [A3] Sessions: the client drop-down and the list of the sessions that match */
+@media (min-width: 901px) {
+  body.r4 .r4ws-csel { width: 100%; box-sizing: border-box; height: 36px; padding: 0 30px 0 10px; border-radius: 10px; border: 1px solid var(--r4p-line); font: inherit; font-size: 13px;
+    color: var(--r4p-ink); background: var(--r4p-card) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%236D6D6D' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m3 4.5 3 3 3-3'/%3E%3C/svg%3E") no-repeat right 10px center / 12px;
+    -webkit-appearance: none; appearance: none; cursor: pointer; }
+  body.r4 .r4ws-csel:focus-visible { outline: 2px solid var(--r4p-ink); outline-offset: 1px; }
+  body.r4.r4rail-row .r4ws-csel { width: auto; min-width: 200px; }
+  body.r4 .r4rail .r4ws-slist { display: flex; flex-direction: column; gap: 2px; }
+  body.r4 .r4ws-srow { all: unset; box-sizing: border-box; display: flex; align-items: flex-start; gap: 8px; width: 100%; padding: 7px 9px; border-radius: 10px; cursor: pointer;
+    border: 1px solid transparent; color: var(--r4p-ink); }
+  body.r4 .r4ws-srow:hover { background: var(--r4p-sel); }
+  body.r4 .r4ws-srow.on { background: var(--r4p-card); border-color: var(--r4p-line); box-shadow: var(--r4p-shadow); }
+  body.r4 .r4ws-srow:focus-visible { outline: 2px solid var(--r4p-ink); outline-offset: -2px; }
+  body.r4 .r4ws-srt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+  body.r4 .r4ws-srt small { font-size: 11px; font-weight: 600; color: var(--r4p-lab); line-height: 1.3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  body.r4 .r4ws-srt b { font-size: 12.5px; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  body.r4 .r4ws-srow.on .r4ws-srt b { font-weight: 700; }
+  body.r4 .r4ws-sdot { flex: none; width: 8px; height: 8px; margin-top: 5px; border-radius: 50%; background: var(--r4p-dot-wait); }
+  /* with the filters gone from the top, the board frame gets the freed height */
+  body.r4.r4rail-col .r4ws-sessions .r4ws-stop { margin-bottom: 12px; }
+}
+/* the search box in the column: a little less room on its right, so "Search your work" fits in 174 px */
+@media (min-width: 901px) {
+  body.r4 .r4rail .r4m-search .r4m-q { padding-right: 10px; font-size: 13.5px; }
+  body.r4 .r4rail .r4m-search.r4m-hasn .r4m-q { padding-right: 84px; }
+  body.r4 .r4rail .r4m-n { right: 30px; font-size: 12px; }
+}

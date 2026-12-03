@@ -334,7 +334,7 @@
         () => { content({ stage: "internal" }); setTimeout(() => open(internal[0].id, { run: internal.map((i) => i.id), row: "Internal review" }), 60); });
     } else if (asked.length) {
       hero = heroBox(`${cname()} asked for changes on ${plural(asked.length, "piece", "pieces")}`, ["their notes are on each piece"], asked,
-        () => { content({ ids: asked.map((i) => i.id), idsLabel: `${cname()} asked for changes` }); setTimeout(() => open(asked[0].id, { run: asked.map((i) => i.id), row: "Changes asked" }), 60); });
+        () => { content({ ids: asked.map((i) => i.id), idsLabel: `${cname()} asked for changes`, idsFrom: "From Home" }); setTimeout(() => open(asked[0].id, { run: asked.map((i) => i.id), row: "Changes asked" }), 60); });
     } else {
       hero = E("section", { class: "r4p-hero r4p-calm", "aria-label": "Next for you" },
         E("span", { class: "r4p-tick", "aria-hidden": "true", html: '<svg viewBox="0 0 24 24"><path d="M6 12.5 10.5 17 18.5 7.5"/></svg>' }),
@@ -352,7 +352,7 @@
       E("button", { type: "button", class: "r4p-btn", onclick: act, "aria-label": btn + ": " + name }, btn + " ›"));
     const rest = [];
     if (internal.length && asked.length) rest.push(task(I_CHAT, "Client answered", "chg", plural(asked.length, "change asked", "changes asked"), `${cname()} asked for changes on ${plural(asked.length, "piece", "pieces")}`,
-      "Their notes are on each piece · opens Content with just these", "Go to Content", () => content({ ids: asked.map((i) => i.id), idsLabel: `${cname()} asked for changes` })));
+      "Their notes are on each piece · opens Content with just these", "Go to Content", () => content({ ids: asked.map((i) => i.id), idsLabel: `${cname()} asked for changes`, idsFrom: "From Home" })));
     if (ok.length) rest.push(task(I_TICK, "Client answered", "pub", plural(ok.length, "approved", "approved"), `${cname()} approved ${plural(ok.length, "piece", "pieces")}`,
       "Ready to schedule · opens Content at Approved", "Go to Content", () => content({ stage: "approved" })));
     if (c.client) rest.push(task(I_CLOCK, "With the client", "rev", plural(c.client, "waiting", "waiting"), `${plural(c.client, "piece is", "pieces are")} with ${cname()}, waiting for their answer`,
@@ -423,7 +423,8 @@
   function content(opts) {
     opts = opts || {};
     if (opts.stage) Object.assign(TV.cs, { stage: opts.stage, link: opts.stage === "link" ? TV.cs.link : null, ids: null, idsLabel: "" });
-    if (opts.ids) Object.assign(TV.cs, { stage: "ids", ids: opts.ids, idsLabel: opts.idsLabel || "Chosen pieces", link: null });
+    // [D3b, 3 Dec 2026] where the chosen pieces came from ("From Home", "From Tasks", or plain "Chosen task"), so the label is right
+    if (opts.ids) Object.assign(TV.cs, { stage: "ids", ids: opts.ids, idsLabel: opts.idsLabel || "Chosen pieces", idsFrom: opts.idsFrom || "Chosen task", link: null });
     if ("type" in opts) TV.cs.type = opts.type;
     if (opts.view) TV.cs.view = opts.view;          // [1 Dec 2026] all | posts | adverts | newsletters | articles | checks
     else if (opts.stage || opts.ids) TV.cs.view = "all";          // Home's "Opens Content at …" shows every kind at that stage
@@ -583,7 +584,7 @@
     rows.forEach((r) => {
       const en = entries(r.list); if (!en.length) return;
       const sec = E("section", { class: "r4p-row" + (r.lit ? " r4p-lit" : ""), "data-row": r.key, "aria-label": r.title });
-      if (r.lit) sec.append(E("div", { class: "r4p-lith" }, E("span", { class: "r4p-chip r4p-c-lime", text: cs.stage === "link" ? "From your review link" : "From Home" }),
+      if (r.lit) sec.append(E("div", { class: "r4p-lith" }, E("span", { class: "r4p-chip r4p-c-lime", text: cs.stage === "link" ? "From your review link" : (cs.idsFrom || "Chosen task") }),
         E("span", { class: "r4p-lits", text: plural(r.list.length, "piece", "pieces") }),
         E("button", { type: "button", class: "r4p-btn r4p-dark r4p-sm", onclick: () => open(r.list[0].id, { run: r.list.map((i) => i.id), row: r.title }) }, r.list.length > 1 ? `Go through all ${r.list.length}, one after another ›` : "Open it ›")));
       if (!r.lit) sec.append(E("div", { class: "r4p-rowh" }, E("b", { text: r.title }), E("small", { text: plural(r.list.length, "piece", "pieces") })));
@@ -1194,7 +1195,12 @@
   const WSQ = new URLSearchParams(location.search);
   const WS = { want: WSQ.get("ws") === "internal", ovP: null, ovAt: 0, cal: null, remembered: false };
   function wsOn() { return !!WS.want && teamOn(); }
-  const wsPage = () => { const p = String(new URLSearchParams(location.search).get("page") || "").toLowerCase(); return ["tasks", "sessions", "calendar"].includes(p) ? p : "home"; };
+  // [E5, 3 Dec 2026] Sessions is for the board's owner only (setup_43: is_board_owner(), Lee only; index.html keeps the
+  // answer as TEAM.owner). Anyone else on the team sees no Sessions anywhere: no button, no page (page=sessions opens
+  // Home), no session counts or "Sessions waiting on you" on Home, no session labels on tasks, no tasks panel.
+  const sessOwner = () => { try { return TEAM.owner === true; } catch (e) { return false; } };
+  const wsAsked = () => String(new URLSearchParams(location.search).get("page") || "").toLowerCase();
+  const wsPage = () => { const p = wsAsked(); return ["tasks", "calendar"].includes(p) || (p === "sessions" && sessOwner()) ? p : "home"; };
   const wsStore = (k, v) => { try { if (v === undefined) return store.get(k); store.set(k, v); } catch (e) { return null; } };
   function wsRemember() {          // the last workspace used, once per page load, only for our own team view
     if (WS.remembered) return; WS.remembered = true;
@@ -1231,6 +1237,9 @@
     const app = document.getElementById("app"); if (app) R4P.render(R4.page || "home", app, {});
     try { renderSideNav(); } catch (e) {}
   }
+  // [D1, 3 Dec 2026] the narrow menu's one panel (r4_shell.js) draws its own list: it asks here whether "Internal" shows,
+  // whether it is the current place, and how to go in and out (the same as the old drop-down below, kept for phones)
+  window.R4WSM = { show: () => teamOn() || wsOn(), here: () => wsOn(), enter: () => wsEnter(), leave: (code) => wsLeave(code) };
   // the client switcher (index.html's teamBrandMenu): "Internal" at the very top under "M7Alpha team"; in the workspace no
   // client is marked as current, and each client opens its own studio
   try {
@@ -1245,7 +1254,7 @@
         const here = wsOn();
         const a = E("a", { role: "menuitem", class: "r4ws-mi", href: "?c=" + encodeURIComponent(S.code) + "&ws=internal", "aria-current": here ? "page" : null,
           onclick: (ev) => { ev.preventDefault(); if (here) brandMenuClose(); else wsEnter(); } },
-          E("span", { class: "tm-n" }, E("span", { text: "Internal" }), E("small", { text: "Every client's tasks, the sessions and today" })), here ? E("i", { html: tick }) : null);
+          E("span", { class: "tm-n" }, E("span", { text: "Internal" }), E("small", { text: sessOwner() ? "Every client's tasks, the sessions and today" : "Every client's tasks and today" })), here ? E("i", { html: tick }) : null);
         m.prepend(E("div", { class: "lab", text: "M7Alpha team" }), a, E("div", { class: "r4ws-mlsep", "aria-hidden": "true" }));
         if (here) m.querySelectorAll(".tm-list a").forEach((x) => {
           const code = new URLSearchParams(String(x.getAttribute("href") || "").replace(/^\?/, "")).get("c");
@@ -1393,6 +1402,7 @@
   // (sessNeedsList), the board's own headline, how long each has waited, the longest wait first; the first 6, then
   // "See all N in Sessions". sd null = the board could not be read: one quiet line, and the rest of Home is unchanged.
   function wsSessNeeds(sd) {
+    if (!sessOwner()) return { n: 0, nodes: [] };          // [E5] not the board's owner: nothing about sessions
     if (!sd) return { n: null, nodes: [wsOneLine("The sessions could not be read just now. They will show here when they can.")] };
     const list = sessNeedsList(sd.rows, sd.replies, Date.now()).slice()
       .sort((a, b) => new Date(sessWhen(a) || 0) - new Date(sessWhen(b) || 0) || String(a.client || "").localeCompare(String(b.client || "")));
@@ -1413,7 +1423,7 @@
   // a task's session, as a small label that opens the session's card: "Claude · working" from the board when it can be
   // read, else the session's name (setup_41; a task with no session has none)
   function wsSessPill(t) {
-    if (!t || !t.session_id) return null;
+    if (!t || !t.session_id || !sessOwner()) return null;          // [E5]
     const i = sessInfo(t.session_id, t.session_name);
     return E("button", { type: "button", class: "r4ws-spill r4ws-sp-" + (i.state || "name"), "data-sess": t.session_id,
       title: "Open the session" + (t.session_name ? ": " + t.session_name : ""), "aria-label": `Open the session: ${i.text}`,
@@ -1422,7 +1432,7 @@
   function wsHome(root) {
     const hr = new Date().getHours(), hello = hr < 12 ? "Good morning" : hr < 18 ? "Good afternoon" : "Good evening";
     const newsP = wsNews();
-    const sessP = Promise.race([sessRead(), new Promise((ok) => setTimeout(() => ok(null), 6000))]);
+    const sessP = sessOwner() ? Promise.race([sessRead(), new Promise((ok) => setTimeout(() => ok(null), 6000))]) : Promise.resolve(null);      // [E5]
     const td = new Date();
     const sub = E("p", { class: "r4p-sub", text: "Reading today's work…" });
     root.append(E("div", { class: "r4p-top" }, E("div", {}, E("h1", { class: "r4p-h1", text: hello + (TEAM.me ? ", " + TEAM.me : "") }), sub),
@@ -1467,7 +1477,7 @@
             mark: age != null ? wsWaitMark(age) : null, btn: "Review", main: true, act: () => wsOpenClient(c.code, "internal"), label: `Review ${c.name}'s ${plural(n, "piece", "pieces")}` }); }),
         // [round 7] a task whose session has done its part: it waits on Lee, so it is here and not under Moving
         ...ready.map((t) => { const age = wsAge(t.ready_at);
-          return wsTaskRow(t, { cls: "r4ws-readyrow", sub: [wsCl(t), wsWork(t), age ? `ready for ${wsDays(age)}` : ""].filter(Boolean).join(" · ") + (t.session_id ? " · " : ""),
+          return wsTaskRow(t, { cls: "r4ws-readyrow", sub: [wsCl(t), wsWork(t), age ? `ready for ${wsDays(age)}` : ""].filter(Boolean).join(" · ") + (t.session_id && sessOwner() ? " · " : ""),
             pill: wsSessPill(t), mark: wsMark("Ready for you", "rev"), main: true }); }),
         ...myLate.map((t) => wsTaskRow(t, { sub: wsCl(t), mark: wsDueMark(t) })),
         ...myToday.map((t) => wsTaskRow(t, { sub: wsCl(t), mark: wsMark("Today", "wait") }))];
@@ -1481,12 +1491,12 @@
       const byWho = new Map(); inProg.forEach((t) => { const k = String(t.assignee || "Not given to anyone").trim(); if (!byWho.has(k)) byWho.set(k, []); byWho.get(k).push(t); });
       const who = [...byWho].sort((a, b) => (wsMine(a[1][0]) ? -1 : 0) - (wsMine(b[1][0]) ? -1 : 0) || a[0].localeCompare(b[0]));
       const moving = who.length ? E("div", { class: "r4ws-people" }, ...who.map(([k, ts]) => E("div", { class: "r4ws-person" }, E("h3", { class: "r4ws-ph", text: `${k} · ${ts.length}` }),
-        wsBox(ts.map((t) => wsTaskRow(t, { sub: [wsCl(t), wsWork(t), wsN(t.time_minutes) ? wsMin(t.time_minutes) + " so far" : wsSince(t.started_at), t.due_on ? "due " + dayLabel(String(t.due_on).slice(0, 10)) : ""].filter(Boolean).join(" · ") + (t.session_id ? " · " : ""),
+        wsBox(ts.map((t) => wsTaskRow(t, { sub: [wsCl(t), wsWork(t), wsN(t.time_minutes) ? wsMin(t.time_minutes) + " so far" : wsSince(t.started_at), t.due_on ? "due " + dayLabel(String(t.due_on).slice(0, 10)) : ""].filter(Boolean).join(" · ") + (t.session_id && sessOwner() ? " · " : ""),
           pill: wsSessPill(t), mark: t.due_on && wsDayN(t.due_on) < 0 ? wsDueMark(t) : null })))))) : wsOneLine("Nothing is in progress right now.");
       const seen = new Set(readyIds), due = [];          // [round 7] a Ready task is under Needs you, not in Due
       [...late, ...today, ...week].forEach((t) => { if (!seen.has(t.id) && t.status !== "ready") { seen.add(t.id); due.push(t); } });
       due.sort((a, b) => ((wsDayN(a.due_on) ?? 99) < 0 ? 0 : 1) - ((wsDayN(b.due_on) ?? 99) < 0 ? 0 : 1) || String(a.due_on || "9999").localeCompare(String(b.due_on || "9999")));
-      const dueRows = (n) => due.slice(0, n).map((t) => wsTaskRow(t, { sub: [wsCl(t), wsWork(t), t.assignee || ""].filter(Boolean).join(" · ") + (t.session_id ? " · " : ""), pill: wsSessPill(t), mark: wsDueMark(t) }));
+      const dueRows = (n) => due.slice(0, n).map((t) => wsTaskRow(t, { sub: [wsCl(t), wsWork(t), t.assignee || ""].filter(Boolean).join(" · ") + (t.session_id && sessOwner() ? " · " : ""), pill: wsSessPill(t), mark: wsDueMark(t) }));
       const dueBox = wsBox(dueRows(WS.dueAll ? due.length : 8), "r4ws-due");
       if (due.length > 8) dueBox.append(E("button", { type: "button", class: "r4p-link r4ws-more", onclick: () => { WS.dueAll = !WS.dueAll; dueBox.replaceChildren(...dueRows(WS.dueAll ? due.length : 8), dueBox.lastChild); dueBox.lastChild.textContent = WS.dueAll ? "Show the first 8" : `Show all ${due.length}`; } },
         WS.dueAll ? "Show the first 8" : `Show all ${due.length}`));
@@ -1643,19 +1653,190 @@
       try { sessFrame()?.contentWindow?.BOARD?.setFilter(nf); } catch (e) {} wsSessBits(); };
     const chip = (on, label, n, act, cls) => E("button", { type: "button", class: "r4p-fchip" + (cls ? " " + cls : ""), "aria-pressed": String(!!on), onclick: act }, B && B.signedIn ? `${label} · ${n}` : label);
     if (fil) fil.replaceChildren(...SSTATES.map(([k, l]) => chip(F.state === k, l, by(k, F.client, F.agent), () => set({ state: k }), "r4ws-sc-" + k)));
+    const clients = [...new Set(rows.map((r) => r.client))].sort((a, b) => (a === "General") - (b === "General") || a.localeCompare(b));
+    if (F.client && !clients.includes(F.client)) clients.push(F.client);
+    const fil3 = root.querySelector(".r4ws-sfil3");
     if (fil2) {
-      const clients = [...new Set(rows.map((r) => r.client))].sort((a, b) => (a === "General") - (b === "General") || a.localeCompare(b));
-      if (F.client && !clients.includes(F.client)) clients.push(F.client);
       fil2.replaceChildren(
         chip(!F.agent, "Claude and Astra", by(F.state, F.client, ""), () => set({ agent: "" })),
         chip(F.agent === "claude", "Claude", by(F.state, F.client, "claude"), () => set({ agent: F.agent === "claude" ? "" : "claude" })),
         chip(F.agent === "astra", "Astra", by(F.state, F.client, "astra"), () => set({ agent: F.agent === "astra" ? "" : "astra" })),
-        E("span", { class: "r4ws-fsep", "aria-hidden": "true" }),
-        chip(!F.client, "All clients", by(F.state, "", F.agent), () => set({ client: "" })),
-        ...clients.map((c) => chip(F.client === c, c === "General" ? "No client" : c, by(F.state, c, F.agent), () => set({ client: F.client === c ? "" : c }))));
+        ...(fil3 ? [] : [E("span", { class: "r4ws-fsep", "aria-hidden": "true" }),
+          chip(!F.client, "All clients", by(F.state, "", F.agent), () => set({ client: "" })),
+          ...clients.map((c) => chip(F.client === c, c === "General" ? "No client" : c, by(F.state, c, F.agent), () => set({ client: F.client === c ? "" : c })))]));
     }
+    // [A3, Lee 2 Dec 2026] the client is one drop-down in the filter column, not a pill per client
+    if (fil3) {
+      const sig = JSON.stringify([F, clients, clients.map((c) => by(F.state, c, F.agent)), by(F.state, "", F.agent), !!(B && B.signedIn)]);
+      if (fil3.dataset.sig !== sig || !fil3.firstChild) {
+        fil3.dataset.sig = sig;
+        const lab = (name, n) => (B && B.signedIn ? `${name} · ${n}` : name);
+        const sel = E("select", { class: "r4ws-csel", "aria-label": "Client" },
+          E("option", { value: "", text: lab("All clients", by(F.state, "", F.agent)), selected: !F.client }),
+          ...clients.map((c) => E("option", { value: c, text: lab(c === "General" ? "No client" : c, by(F.state, c, F.agent)), selected: F.client === c })));
+        sel.addEventListener("change", () => set({ client: sel.value }));
+        fil3.replaceChildren(sel);
+      }
+    }
+    wsSessList(root);
     const can = !!(B && B.signedIn);
     root.querySelectorAll(".r4ws-sact").forEach((b) => { b.disabled = !can; b.title = can ? "" : "The board is still opening"; });
+  }
+  // [A3, Lee 2 Dec 2026] the filter column is also the session list: the sessions that match, client name small, the title,
+  // a dot when it needs Lee, the one on screen marked. A press moves the board to that card. The board says what it shows
+  // (BOARD.list(), BOARD.current()); BOARD.goTo(id) moves to a card (an older board without it: the press does nothing).
+  // Titles and clients come from the board's own posted rows. The board posts { m7board: "changed" } when its list or card
+  // changes; a light check every 2 seconds covers a board without that message.
+  function sessBoard() { try { const w = sessFrame()?.contentWindow; return w && w.BOARD ? { w, B: w.BOARD } : null; } catch (e) { return null; } }
+  function wsSessList(root) {
+    root = root || document.querySelector("#app .r4ws-sessions"); if (!root) return;
+    const box = root.querySelector(".r4ws-slist"); if (!box) return;
+    const fb = sessBoard();
+    let ids = [], cur = null;
+    try { ids = fb && typeof fb.B.list === "function" ? fb.B.list() || [] : []; } catch (e) { ids = []; }
+    try { cur = fb && typeof fb.B.current === "function" ? fb.B.current() : null; } catch (e) { cur = null; }
+    if (!cur && ids.length) cur = ids[0];
+    // [join-up C1, 2 Dec 2026] titles come in the board's own message (embPost rows carry title); no eval into the frame
+    const st = new Map(((WS.board && WS.board.rows) || []).map((r) => [r.id, r]));
+    const info = (id) => { const s = st.get(id) || {};
+      return { client: String(s.client || "General"), title: String(s.title || "Session"), needs: s.st === "needs" }; };
+    const list = ids.map((id) => Object.assign({ id }, info(id)));
+    const sig = JSON.stringify([list, cur]);
+    if (box.dataset.sig === sig) return;
+    box.dataset.sig = sig;
+    if (!list.length) { box.replaceChildren(); return; }
+    box.replaceChildren(...list.map((x) => E("button", { type: "button", class: "r4ws-srow" + (x.id === cur ? " on" : ""), "data-id": x.id, "aria-current": x.id === cur ? "true" : null,
+      title: x.title, onclick: (ev) => {
+        const b = sessBoard(); if (!b) return;
+        let ok = false;
+        try { if (typeof b.B.goTo === "function") ok = !!b.B.goTo(x.id); } catch (e) { console.warn("R4-ws session list", e); }
+        if (ok) { box.dataset.sig = ""; setTimeout(() => { wsSessList(); tpDraw(); }, 60);
+          // [E2] no bar of arrows on the card now: after a mouse click the up and down keys work in the chat straight away
+          if (ev.detail) try { b.w.focus(); } catch (e) {} }
+      } },
+      E("span", { class: "r4ws-srt" }, E("small", { text: x.client === "General" ? "No client" : x.client }), E("b", { text: x.title.split(" ").length > 2 ? x.title.replace(/ (\S+)$/, "\u00a0$1") : x.title })),          // no word alone on the last line
+      x.needs ? E("i", { class: "r4ws-sdot", "aria-label": "needs you", role: "img" }) : null)));
+  }
+  addEventListener("message", (e) => {
+    const f = sessFrame();
+    if (!f || e.source !== f.contentWindow || !e.data || e.data.m7board !== "changed") return;
+    wsSessList(); tpDraw();
+  });
+  setInterval(() => { try { if (!document.hidden && sessFrame()) { wsSessList(); wsSessFit(); tpDraw(); } } catch (e) {} }, 2000);
+  // ---------- [E3, Lee 3 Dec 2026] the tasks panel on the right of Sessions ----------
+  // For the session on screen: the task it is working on, that client's other open tasks (most urgent first), and what waits on
+  // Lee's yes for that client. To look at and open only. [F1, Lee 3 Dec 2026] "I dont really want to need to attach a task to a
+  // session myself": sessions put themselves on their task (the studio-tasks rules), so there is no Attach, Change or Take off here.
+  // 1100 px of window and wider only (r4_tv.css); open by default from 1400 px, and the choice is kept in this browser.
+  // Reads: M7Tasks.sessTasks() (studio_session_tasks) and M7Yes.list(), at most once a minute, and again after any task is
+  // saved. It saves nothing itself.
+  const TP = { d: null, at: 0, busy: false, failed: false, yes: null, yesAt: 0, all: false, cur: undefined, foldMem: null };
+  const TPKEY = "m7r-tp-fold", TPCOL = matchMedia("(min-width: 1100px)"), TPWIDE = matchMedia("(min-width: 1400px)");
+  const tpFolded = () => { let v = null; try { v = localStorage.getItem(TPKEY); } catch (e) {} if (v !== "1" && v !== "0") v = TP.foldMem; return v === "1" ? true : v === "0" ? false : !TPWIDE.matches; };
+  function tpFold(v) { TP.foldMem = v ? "1" : "0"; try { localStorage.setItem(TPKEY, TP.foldMem); } catch (e) {}
+    tpDraw(); try { document.querySelector(v ? ".r4tp-tab" : ".r4tp-fold")?.focus({ preventScroll: true }); } catch (e) {} }
+  const TPA_R = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5"/></svg>';
+  const TPA_L = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3.5 5.5 8l4.5 4.5"/></svg>';
+  const TPLIST = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m2 4.2 1.2 1.2 2-2.2M2 11l1.2 1.2 2-2.2M8 4.5h6M8 11.3h6"/></svg>';
+  // the board's short client name to the Studio's client, as studioOf() in sessions.html does: the letters are equal, one
+  // begins with the other, or the first word (5 letters or more) fits one client only. "General" = our own tasks.
+  const tpKey = (t) => String(t || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+  function tpClient(board) {
+    const k = tpKey(board);
+    if (!k || k === "general" || k === "noclient" || k === "internal") return { ours: true, code: (TEAM.internal && TEAM.internal.link_code) || null, name: "M7Alpha's own work" };
+    const all = (TEAM.clients || []).filter((c) => c.link_code && c.slug !== "internal").map((c) => ({ code: c.link_code, name: c.name, key: tpKey(c.name), first: tpKey(String(c.name || "").split(/\s+/)[0]) }));
+    let hit = all.filter((c) => c.key === k);
+    if (!hit.length) hit = all.filter((c) => c.key.startsWith(k) || k.startsWith(c.key));
+    if (!hit.length) { const f = tpKey(String(board).split(/\s+/)[0]); if (f.length >= 5) hit = all.filter((c) => c.first === f); }
+    return hit.length === 1 ? { ours: false, code: hit[0].code, name: hit[0].name } : null;
+  }
+  const tpIs = (c, x) => !!c && (c.ours ? !x.client_code || x.client_code === c.code || wsOurs(x.client_code) : x.client_code === c.code);
+  function tpRead(force) {
+    if (!sessOwner() || !document.querySelector("#app .r4tp")) return;
+    const M = window.M7Tasks, Y = window.M7Yes, now = Date.now();
+    if (M && M.sessTasks && !TP.busy && (force || now - TP.at > 60000)) {
+      TP.busy = true; TP.at = now;
+      M.sessTasks().then((d) => { TP.busy = false; TP.failed = !d; if (d) TP.d = d; if (TP.again) { TP.again = false; tpRead(true); } tpDraw(); }, () => { TP.busy = false; TP.failed = true; tpDraw(); });
+    } else if (force && TP.busy) TP.again = true;
+    if (Y && Y.list && (force || now - TP.yesAt > 60000)) { TP.yesAt = now; Y.list({ fresh: !!force }).then((l) => { if (Array.isArray(l)) TP.yes = l; tpDraw(); }, () => {}); }
+  }
+  addEventListener("m7tasks-saved", () => { clearTimeout(TP.t); TP.t = setTimeout(() => tpRead(true), 250); });
+  try { [TPCOL, TPWIDE].forEach((m) => m.addEventListener("change", () => tpDraw())); } catch (e) {}
+  function tpCur() {          // the session on screen, from the board's own words
+    const b = sessBoard(); let id = null; try { id = b && typeof b.B.current === "function" ? b.B.current() : null; } catch (e) {}
+    const r = id && ((WS.board && WS.board.rows) || []).find((x) => x.id === id);
+    return r ? { id, client: String(r.client || "General"), agent: r.agent || (/^astra:/.test(id) ? "astra" : "claude"), title: String(r.title || "Session") } : null;
+  }
+  const TPST = { not_started: "Not started", in_progress: "In progress", ready: "Ready for you", done: "Done" };
+  const TPTONE = { in_progress: "sch", ready: "pub", done: "pub", not_started: "plan" };
+  const tpDue = (d) => { const n = wsDayN(d); if (n == null) return null; return n < 0 ? [n === -1 ? "1 day late" : `${-n} days late`, "chg"] : n === 0 ? ["Due today", "wait"] : n === 1 ? ["Due tomorrow", "plan"] : ["Due " + dayLabel(String(d).slice(0, 10)), "plan"]; };
+  const tpChip = (text, tone) => E("span", { class: "r4p-chip r4p-c-" + tone + " r4tp-chip", text });
+  // most urgent first: the most days late, then the nearest date; with no date, a started task before one not started
+  const tpSort = (a, b) => String(a.due_on || "9999").localeCompare(String(b.due_on || "9999")) || (a.status === "not_started") - (b.status === "not_started") || String(a.title).localeCompare(String(b.title));
+  const tpPut = (box, nodes) => box.replaceChildren(...nodes.filter(Boolean));
+  function tpMine(t, c) {          // the task this session is working on
+    const due = t.status !== "done" ? tpDue(t.due_on) : null, min = wsN(t.time_minutes);
+    return E("div", { class: "r4p-card r4tp-mine", "data-task": t.id },
+      E("button", { type: "button", class: "r4tp-name", title: "Open this task", onclick: () => M7Tasks.openAny(t.id) }, E("span", { text: nw(t.title || "Task") })),
+      E("div", { class: "r4tp-chips" }, tpChip(TPST[t.status] || "Open", TPTONE[t.status] || "plan"), due ? tpChip(due[0], due[1]) : t.status !== "done" ? tpChip("No due date", "plan") : null),
+      E("small", { class: "r4tp-sub", text: [tpIs(c, t) ? "" : wsCl(t), t.assignee || "", min ? wsMin(min) + " logged" : "No time logged yet"].filter(Boolean).join(" · ") }),
+      E("div", { class: "r4tp-btns" },
+        E("button", { type: "button", class: "r4p-btn r4p-sm", title: "Everything about this task: status, date, time, files and comments", onclick: () => M7Tasks.openTask(t.id, { details: true }) }, "Details")));
+  }
+  function tpRow(t, s) {          // one of the client's other open tasks
+    const due = tpDue(t.due_on), other = t.session_id && t.session_id !== s.id;
+    return E("div", { class: "r4tp-row", "data-task": t.id, role: "listitem" },
+      E("button", { type: "button", class: "r4tp-name", title: "Open this task", onclick: () => M7Tasks.openAny(t.id) }, E("span", { text: nw(t.title || "Task") })),
+      E("div", { class: "r4tp-meta" }, due ? tpChip(due[0], due[1]) : null,
+        E("small", { class: "r4tp-sub", text: [t.assignee || "Nobody yet", t.status !== "not_started" ? TPST[t.status] : ""].filter(Boolean).join(" · ") })),
+      other ? E("small", { class: "r4tp-sub", text: "With " + (t.session_name || "another session") }) : null);
+  }
+  function tpYes(y) {
+    const Y = window.M7Yes, n = Y.age ? Y.age(y.opened_at) : 0, after = () => tpRead(true);
+    const link = Y.linkBtn ? Y.linkBtn(y) : null; if (link) link.className = "r4p-btn r4p-sm r4tp-open";
+    return E("div", { class: "r4tp-row r4tp-yes", "data-yes": y.id, role: "listitem" },
+      E("button", { type: "button", class: "r4tp-name", title: "Open it, to mark it done or drop it", onclick: () => Y.open(y.id, after) }, E("span", { text: nw(y.title) })),
+      E("div", { class: "r4tp-meta" }, tpChip(n >= 1 ? wsDays(n) + " waiting" : "New today", n >= 3 ? "chg" : n >= 1 ? "wait" : "plan")),
+      E("b", { class: "r4tp-act", text: nw(y.action) }), link);
+  }
+  function tpDraw() {
+    const root = document.querySelector("#app .r4ws-sessions"), box = root && root.querySelector(":scope > .r4tp"), tab = root && root.querySelector(":scope > .r4tp-tab");
+    if (!box || !tab || !sessOwner()) return;
+    const fold = tpFolded();
+    if (box.hidden !== fold) box.hidden = fold;
+    if (tab.hidden === fold) tab.hidden = !fold;
+    if (fold || !TPCOL.matches) return;
+    tpRead();
+    const s = tpCur(), body = box.querySelector(".r4tp-body");
+    if (TP.cur !== (s ? s.id : null)) { TP.cur = s ? s.id : null; TP.all = false; body.scrollTop = 0; box.dataset.sig = ""; }
+    const c = s ? tpClient(s.client) : null;
+    const mine = s && TP.d ? TP.d.tasks.filter((t) => t.session_id === s.id).sort((a, b) => (a.status === "done") - (b.status === "done")) : [];
+    const open = s && TP.d && c ? TP.d.open.filter((t) => tpIs(c, t) && t.session_id !== s.id).sort(tpSort) : [];
+    const yes = s && c && TP.yes ? TP.yes.filter((y) => y.state === "waiting" && tpIs(c, y)).sort((a, b) => String(a.opened_at).localeCompare(String(b.opened_at))) : [];
+    const sig = JSON.stringify([s, c, mine, open, yes, TP.all, TP.failed, !!TP.d, iso2(new Date())]);
+    if (box.dataset.sig === sig) return;
+    box.dataset.sig = sig;
+    const keep = body.scrollTop, H = (t, n) => E("h2", { class: "r4tp-h" }, E("span", { text: t }), n ? E("em", { text: String(n) }) : null), calm = (t) => E("p", { class: "r4tp-calm", text: nw(t) });
+    if (!s) { tpPut(body, [calm(WS.board && WS.board.signedIn ? "Pick a session to see its task here." : "The board is still opening.")]); return; }
+    if (!TP.d) { tpPut(body, [calm(TP.failed ? "The tasks could not be read just now. They will show here when they can." : "Reading the tasks…")]); return; }
+    const SHOW = 8, rows = TP.all ? open : open.slice(0, SHOW);
+    tpPut(body, [
+      E("section", { class: "r4tp-sec", "aria-label": "What this session is working on" }, H("What this session is working on"),
+        ...mine.map((t) => tpMine(t, c)), mine.length ? null : calm("No task yet. The session adds its own when it starts work.")),
+      E("section", { class: "r4tp-sec", "aria-label": "Open tasks" }, H(c ? "Open tasks for " + c.name : "Open tasks", open.length),
+        !c ? calm(`“${s.client}” doesn't match one client in the Studio, so there is no list of its tasks here.`)
+          : !open.length ? calm(mine.some((t) => t.status !== "done") ? "No other open tasks." : "No open tasks.")
+          : E("div", { class: "r4p-card r4tp-list", role: "list" }, ...rows.map((t) => tpRow(t, s))),
+        open.length > SHOW ? E("button", { type: "button", class: "r4tp-link r4tp-more", onclick: () => { TP.all = !TP.all; tpDraw(); } }, TP.all ? `Show the first ${SHOW}` : `Show all ${open.length}`) : null),
+      yes.length ? E("section", { class: "r4tp-sec", "aria-label": "Waiting on your yes" }, H("Waiting on your yes", yes.length), E("div", { class: "r4p-card r4tp-list", role: "list" }, ...yes.map(tpYes))) : null]);
+    body.scrollTop = keep;
+  }
+  function tpMake() {
+    return [E("aside", { class: "r4tp", "aria-label": "Tasks", hidden: tpFolded() || null },
+      E("div", { class: "r4tp-head" }, E("b", { class: "r4tp-t", text: "Tasks" }),
+        E("button", { type: "button", class: "r4tp-fold", title: "Hide tasks", "aria-label": "Hide tasks", html: TPA_R, onclick: () => tpFold(true) })),
+      E("div", { class: "r4tp-body" })),
+      E("button", { type: "button", class: "r4tp-tab", title: "Show tasks", "aria-label": "Show tasks", hidden: tpFolded() ? null : true, html: TPLIST + TPA_L, onclick: () => tpFold(false) })];
   }
   function wsSessBack() {          // where Lee came from when he pressed Sessions in a client's Studio
     const b = wsStore("m7r-ws-back"); return b && typeof b === "object" && b.search ? b : null;
@@ -1671,7 +1852,9 @@
           E("button", { type: "button", class: "r4p-btn r4ws-sact", "data-act": "new", onclick: call("openNew") }, E("span", { class: "r4ws-plus", "aria-hidden": "true", text: "+" }), "New session"),
           E("button", { type: "button", class: "r4p-btn r4ws-sact", "data-act": "mig", title: "Move work between the two Claude accounts", onclick: call("openMig") }, E("span", { class: "r4ws-plus", "aria-hidden": "true", text: "⇄" }), "Migration"))),
       E("div", { class: "r4p-filters r4ws-sfil", role: "group", "aria-label": "Show" }),
-      E("div", { class: "r4p-filters r4ws-sfil2", role: "group", "aria-label": "Assistant and client" }));
+      E("div", { class: "r4p-filters r4ws-sfil2", role: "group", "aria-label": "Assistant" }),
+      E("div", { class: "r4ws-sfil3" }),          // [A3] the client drop-down
+      E("div", { class: "r4ws-slist", role: "group", "aria-label": "The sessions shown" }));          // [A3] the sessions that match (r4_rail.js puts these in the column)
     // [round 7] a session's card asked for (Home's "Open", a task's "Open the session"): ?card=<board id> on the board
     let card = WS.sessCard || null; WS.sessCard = null;
     try { const q = new URLSearchParams(location.search); if (!card && q.get("card")) card = q.get("card");
@@ -1689,14 +1872,18 @@
         try { w.BOARD && w.BOARD.setFilter(sessFilter()); } catch (e) {}
       } catch (e) { console.warn("R4-ws sessions frame", e); }
     });
-    root.append(E("div", { class: "r4p-card r4ws-framebox" }, f));
-    WS.board = null;
-    setTimeout(() => { wsSessBits(); wsSessFit(); }, 0);
+    root.append(E("div", { class: "r4p-card r4ws-framebox" }, f), ...tpMake());          // [E3] the tasks panel and its fold-away tab
+    WS.board = null; TP.cur = undefined;
+    setTimeout(() => { wsSessBits(); wsSessFit(); tpDraw(); }, 0);
+    // [E1] the usage line goes to two rows when a column opens and takes room: the chat's foot follows at once
+    if ("ResizeObserver" in window) { const ro = new ResizeObserver(() => { if (f.isConnected) wsSessFit(); else ro.disconnect(); }); root.querySelectorAll(".r4ws-sstrip, .r4ws-stop").forEach((x) => ro.observe(x)); }
   }
   function wsSessFit() {          // the board fills the window under the filters
     const f = sessFrame(); if (!f) return;
     const top = f.getBoundingClientRect().top + window.scrollY;
-    f.style.height = Math.max(520, Math.round(window.innerHeight - top - 24)) + "px";
+    // [E1] with the three columns the chat ends level with the two columns beside it (12 px above the window's foot)
+    const want = (TPCOL.matches ? Math.max(420, Math.round(window.innerHeight - top - 12)) : Math.max(520, Math.round(window.innerHeight - top - 24))) + "px";
+    if (f.style.height !== want) f.style.height = want;
   }
   addEventListener("resize", () => { if (sessFrame()) wsSessFit(); });
 
@@ -1729,7 +1916,7 @@
   // [round 7] one read of the board's two tables, shared by the Sessions button, Internal Home and the task sheet's
   // session labels: at most once a minute, as the signed-in team. null = it could not be read (Home says so quietly).
   function sessRead(force) {
-    if (!teamOn() || !TEAM.sb) return Promise.resolve(null);
+    if (!teamOn() || !TEAM.sb || !sessOwner()) return Promise.resolve(null);          // [E5] the board answers its owner only
     if (!force && WS.sessP && Date.now() - (WS.sessReadAt || 0) < 60000) return WS.sessP;
     WS.sessReadAt = Date.now();
     const since = new Date(Date.now() - 2 * 864e5).toISOString();
@@ -1780,7 +1967,7 @@
   }
   // the session's card on the Sessions page: in place when we are in the workspace, else the workspace opens on it
   function openSessionCard(id) {
-    if (!id) return;
+    if (!id || !sessOwner()) return;          // [E5]
     try { if (window.M7Tasks && typeof M7Tasks.closeTask === "function") M7Tasks.closeTask(); } catch (e) {}
     if (wsOn()) {
       if (wsPage() === "sessions" && sessFrame()) { try { const B = sessFrame().contentWindow.BOARD; if (B && B.focus && B.focus(id)) return; } catch (e) {} }
@@ -1807,6 +1994,7 @@
   }
   // the button itself, at the top of the left menu above the client's name, on every page of ours (never for a client)
   function wsOpenSessions() {
+    if (!sessOwner()) return;          // [E5]
     if (wsOn()) return wsGo("sessions");
     let name = ""; try { name = String(S.data.client.name || ""); } catch (e) {}
     wsStore("m7r-ws-back", { search: location.search, name });          // "‹ Back to <client>" on the Sessions page
@@ -1815,6 +2003,7 @@
   }
   function sessButton(nav) {
     nav.querySelectorAll(".r4tv-sw, .r4tv-sess").forEach((x) => x.remove());
+    if (!sessOwner()) return;          // [E5] no Sessions button for a team member who is not the board's owner
     const here = wsOn() && wsPage() === "sessions";
     const a = E("a", { class: "r4tv-sess", href: "?c=" + encodeURIComponent(S.code) + "&ws=internal&page=sessions", "aria-current": here ? "page" : null,
       onclick: (ev) => { ev.preventDefault(); wsOpenSessions(); } },
@@ -1824,6 +2013,9 @@
     sessBadge(); wsSessCount();
   }
   function wsRender(el, opts) {
+    // [E5] page=sessions for someone who is not the board's owner: Home, and the address says so
+    if (wsAsked() === "sessions" && !sessOwner()) { try { R4.setUrl({ page: null, card: null }, "replace"); } catch (e) {}
+      try { const q = new URLSearchParams(location.search); if (q.get("page") === "sessions") { q.delete("page"); q.delete("card"); history.replaceState(history.state, "", location.pathname + "?" + q.toString() + location.hash); } } catch (e) {} }
     const pg = wsPage();
     TV.page = "ws:" + pg;
     // Tasks and Sessions hold their own state (the sheet, the board): a quiet redraw of the same page leaves them alone
@@ -1850,8 +2042,9 @@
         E("span", { class: "r4-who", text: "Signed in as " + (TEAM.me || "the team") })));
     }
     nav.querySelectorAll(".r4tv-glab, .r4-msg").forEach((x) => x.remove());
-    [...nav.querySelectorAll(".r4-foot .r4-foot-b")].forEach((x) => { if (/How it works/.test(x.textContent)) x.remove(); });
+    [...nav.querySelectorAll(".r4-foot .r4-foot-b")].forEach((x) => { if (x.dataset.k === "help" || /How it works/.test(x.textContent)) x.remove(); });
     sessButton(nav);          // [round 6] one "Sessions" button (replaces the "Sessions | Client Studio" switch)
+    try { R4.menuSync && R4.menuSync(); } catch (e) {}          // [A1] the narrow menu's client button reads "Internal · M7Alpha team"
   }
 
   // ---------- the menu (r4_shell.js draws it; for us it gets our pages, the Team group and Sessions | Client Studio) ----------
@@ -1899,7 +2092,7 @@
     const ask = mItem("ask", "Ask a question", false, () => { try { teamAsk(); } catch (e) {} }); ask.removeAttribute("aria-pressed");
     list.append(E("div", { class: "r4tv-glab", text: "Team" }), copy, ask);
     // "How it works" walks the client's own pages: not ours
-    [...nav.querySelectorAll(".r4-foot .r4-foot-b")].forEach((x) => { if (/How it works/.test(x.textContent)) x.remove(); });
+    [...nav.querySelectorAll(".r4-foot .r4-foot-b")].forEach((x) => { if (x.dataset.k === "help" || /How it works/.test(x.textContent)) x.remove(); });
     // [round 6, Lee 2 Dec 2026] "Sessions", under the logo and above the client's name, with how many sessions need Lee.
     // It replaces the "Sessions | Client Studio" switch, whose Sessions half opened the old board page.
     sessButton(nav);
@@ -1940,6 +2133,13 @@
   window.R4TV = {
     on: teamOn, go, content, isCheck: (i) => chk(i), select: () => ({ on: SEL.on, ids: [...SEL.ids], phase: SEL.phase, k: SEL.k, n: SEL.n, result: SEL.result }),
     // [2 Dec 2026] dragging a box over the tiles (r4_multi.js) adds what it touched, as ticking each one would
+    // [A6, 2 Dec 2026] a task tied to a batch: the ids of that batch's pieces (its name with or without its date)
+    batchIds: (k) => { const key = String(k || "").trim(); if (!key) return []; const nd = (t) => { try { return noDate(t); } catch (e) { return t; } };
+      // [join-up C3] a task's batch is the pieces' task name (items.task), which is not always the upload batch's name
+      return pool().filter((i) => { const b = String(i.batch || "").trim(), t = String(i.task || "").trim(); return b === key || nd(b) === nd(key) || (t && (t === key || nd(t) === nd(key))); }).map((i) => i.id); },
+    // [A4, 2 Dec 2026] a box dragged on empty space turns Select multiple on first (r4_multi.js)
+    selStart: () => { if (TV.page === "content" && !SEL.on) selStart(); },
+    canSelect: () => { try { return TV.page === "content" && canAct() && !TV.card && SEL.phase !== "run"; } catch (e) { return false; } },
     selAdd: (ids) => { if (!SEL.on || SEL.phase === "run" || !Array.isArray(ids)) return; ids.forEach((id) => { if (byId(id)) SEL.ids.add(id); }); SEL.phase = ""; SEL.result = null; redraw(); },
     open: (id, o) => open(id, o), close: () => closeCard(),
     ws: { on: () => wsOn(), page: () => wsPage(), reload: () => { WS.ovP = null; WS.nwP = null; if (wsOn()) { document.querySelector("#app > .r4ws-page")?.remove(); wsShow(); } } },          // [2 Dec 2026] the Internal workspace (for checks)

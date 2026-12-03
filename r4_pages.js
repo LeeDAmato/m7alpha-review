@@ -237,7 +237,11 @@
     const yours = h("div", { class: "r4p-tkblock", "data-tk": "yours", hidden: true }), ours = h("div", { class: "r4p-tkblock", "data-tk": "withus", hidden: true });
     tasksSummary(PCTXsafe()).then((d) => {
       if (!d || !yours.isConnected) return;
-      const late = arr(d.late).filter(notDone), soon = arr(d.soon).filter(notDone), us = arr(d.withUs).filter(notDone);
+      // [A5, Lee 2 Dec 2026] one thing, not two: a task tied to a document that already shows on Home as its own task
+      // (the document's card, with its ask) is not listed a second time under "Your tasks"
+      const homeDocs = new Set(); try { tasks.forEach((t) => (t.pieces || []).forEach((p) => { if (p && p.panel) homeDocs.add(String(p.id)); })); } catch (e) {}
+      const dup = (t) => !!(t && t.link && t.link.kind === "document" && homeDocs.has("pc-document-" + t.link.id));
+      const late = arr(d.late).filter(notDone).filter((t) => !dup(t)), soon = arr(d.soon).filter(notDone).filter((t) => !dup(t)), us = arr(d.withUs).filter(notDone).filter((t) => !dup(t));
       if (late.length || soon.length) {
         yours.replaceChildren(h("div", { class: "r4p-sec" }, h("span", { text: "Your tasks" })),
           h("div", { class: "r4p-card r4p-soon r4p-tklist" }, ...late.map((t) => taskLine(t, "late")), ...soon.map((t) => taskLine(t, "soon"))));
@@ -291,7 +295,7 @@
     const due = t.due_on ? dayLabel(String(t.due_on).slice(0, 10)) : "";
     const tag = mode === "late" ? (due ? "Was due " + due : "Late") : due ? "Due " + due : "";
     return h("button", { type: "button", class: "r4p-mini r4p-tk" + (mode === "late" ? " r4p-tklate" : ""), "data-task": String(t.id), onclick: () => openTask(t.id),
-      "aria-label": `${String(t.title || "Task")}${tag ? ", " + tag : ""}. Opens the task` },
+      "aria-label": `${String(t.title || "Task")}${tag ? ", " + tag : ""}. ${t.link && t.link.kind === "document" ? "Opens the document" : t.link && t.link.kind ? "Opens Content" : "Opens the task"}` },
       h("span", { class: "r4p-mint" }, h("b", { text: String(t.title || "Task") }),
         h("span", { class: "r4p-mins" }, tag ? h("span", { class: "r4p-chip r4p-c-" + (mode === "late" ? "chg" : mode === "soon" ? "wait" : "plan"), text: tag }) : null,
           mode === "us" && t.assignee ? h("span", { text: String(t.assignee) }) : null)));
@@ -853,7 +857,8 @@
     const sec = h("section", { class: "r4p-row" + (o.lit ? " r4p-lit" : ""), "data-row": r.key, "aria-label": r.title });
     if (o.lit) {
       const first = r.pieces.find((p) => p.waiting) || r.pieces[0];
-      sec.append(h("div", { class: "r4p-lith" }, h("span", { class: "r4p-chip r4p-c-lime", text: "From your task on Home" }),
+      // [D3b, 3 Dec 2026] the client reaches this from Home or from the Tasks page: a plain label that is right for both
+      sec.append(h("div", { class: "r4p-lith" }, h("span", { class: "r4p-chip r4p-c-lime", text: "From your task" }),
         h("span", { class: "r4p-lits", text: [waitN ? `${waitN} to review` : "", r.by ? "answer by " + shortDay(r.by) : ""].filter(Boolean).join(" · ") }),
         first ? h("button", { type: "button", class: "r4p-btn r4p-dark r4p-sm", onclick: () => openPiece(first.id, r.key) }, waitN > 1 ? `Review all ${waitN}, one after another ›` : "Review it ›") : null));
     }

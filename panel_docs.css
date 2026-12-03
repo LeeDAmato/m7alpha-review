@@ -275,3 +275,64 @@ body.night .dc-sent li.dc-empty { color: var(--ink-3, #7d8789); }
   /* the 14px between parts, as margins: empty rows then add nothing */
   html:not(.inlib) body:not(.embed) .s-body.pcard .dc-wt > * + * { margin-top: 14px; }
 }
+
+/* [join-up C2, Lee 2 Dec 2026] the document's task inside its review window, its reader and the Documents page. The
+   Studio's own colours (--r4p-*), so day and night both work; never pure white or black. */
+.dc-taskbox { display: grid; gap: 8px; margin: 6px 0 2px; padding: 12px 14px; border-radius: 14px; background: var(--r4p-inner, #F4F1EC);
+  border: 1px solid var(--r4p-line, #dfe6e6); color: var(--r4p-ink, #111214); font-size: 14px; text-align: left; }
+.dc-taskbox[hidden] { display: none; }
+.dc-th { margin: 0; font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--r4p-lab, #6D6D6D); }
+.dc-trow { display: grid; gap: 6px; padding-top: 8px; border-top: 1px solid var(--r4p-line, #dfe6e6); }
+.dc-th + .dc-trow { padding-top: 0; border-top: 0; }
+.dc-tline { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.dc-tshape { font-size: 13px; font-weight: 700; color: var(--r4p-ink, #111214); }
+.dc-tstate { font-size: 12px; font-weight: 600; padding: 2px 9px; border-radius: 8px; background: var(--r4p-sel, #EDEDEB); color: var(--r4p-ink2, #5A5A5A); white-space: nowrap; }
+.dc-ts-wait { background: var(--r4p-wait-bg, #FDE9D9); color: var(--r4p-wait, #8A3D0C); }
+.dc-ts-chg { background: var(--r4p-chg-bg, #FBE4E2); color: var(--r4p-chg, #8A1C12); }
+.dc-ts-done { background: var(--r4p-pub-bg, #E6F4D7); color: var(--r4p-pub, #365E12); }
+.dc-twho { font-size: 12.5px; color: var(--r4p-ink2, #5A5A5A); }
+.dc-ttitle { margin: 0; font-size: 14px; color: var(--r4p-ink, #111214); overflow-wrap: anywhere; }
+.dc-tdue { color: var(--r4p-ink2, #5A5A5A); font-weight: 500; }
+.dc-tedit { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: flex-end; }
+.dc-tl { flex-direction: column; align-items: stretch; gap: 3px; font-size: 12px; font-weight: 600; color: var(--r4p-lab, #6D6D6D); }
+.dc-tl.dc-grow, .dc-tedit .dc-tl:first-child { flex: 1 1 220px; min-width: 0; }
+.dc-tin { font: inherit; font-size: 14px; padding: 7px 10px; border-radius: 10px; border: 1px solid var(--r4p-line, #d5dcdc); background: var(--r4p-card, #FAF9F6);
+  color: var(--r4p-ink, #111214); min-width: 0; box-sizing: border-box; width: 100%; }
+.dc-taskbox .dc-date-in { background: var(--r4p-card, #FAF9F6); color: var(--r4p-ink, #111214); border-color: var(--r4p-line, #d5dcdc); }
+.dc-taskbox .dc-btn, .dc-tbtn { min-height: 34px; padding: 0 14px; font-size: 13.5px; }
+.dc-taskbox .dc-ghost { background: var(--r4p-card, #FAF9F6); color: var(--r4p-ink, #111214); border-color: var(--r4p-line, #d5dcdc); }
+.dc-taskbox .dc-hint { color: var(--r4p-ink2, #5A5A5A); }
+.dc-rtask { flex: none; padding: 8px 14px; background: #212124; }
+.dc-rtask .dc-taskbox { max-width: 760px; margin: 0 auto; }
+/* "Send to client as a task:" in two shapes, on the Documents page */
+.dc-send { display: grid; gap: 8px; margin-top: 6px; padding-top: 10px; border-top: 1px solid var(--line, #dfe6e6); }
+.dc-shapes { display: flex; flex-wrap: wrap; gap: 6px 16px; }
+.dc-shopt { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 600; color: var(--ink, #111214); cursor: pointer; }
+.dc-shopt input { width: 16px; height: 16px; accent-color: var(--teal-d, #2c6a72); }
+.dc-todo { display: grid; gap: 6px; }
+.dc-todo[hidden], .dc-ansrow[hidden] { display: none; }
+.dc-whosel { width: auto; min-width: 180px; }
+.dc-defline { font-weight: 600; }
+body.night .dc-shopt { color: var(--ink, #F2F2F2); }
+.dc-taskbox .dc-btn.dc-ok { background: var(--r4p-btn, #111214); color: var(--r4p-btnink, #F2F2F2); border-color: var(--r4p-btn, #111214); }
+
+/* [D3a, 3 Dec 2026] tied tasks under the document's own "Review this document" heading: listed by their own names */
+.dc-tname { font-size: 13px; font-weight: 700; color: var(--r4p-ink, #111214); overflow-wrap: anywhere; }
+.dc-tshape-sm { font-size: 12px; font-weight: 600; color: var(--r4p-ink2, #5A5A5A); }
+.dc-trow-under { margin-left: 12px; padding-left: 10px; border-top: 0; border-left: 2px solid var(--r4p-line, #dfe6e6); padding-top: 2px; }
+/* [D3c, 3 Dec 2026] the team's Documents page: "Files they sent us" takes the night colours (it stayed near-white) */
+body.night .dc-page-wrap .dc-drop .dc-sent li { background: var(--r4-card, #212124); border-color: var(--r4-line, rgba(244,241,236,.1)); color: var(--r4-ink, #F4F1EC); }
+body.night .dc-page-wrap .dc-drop .dc-fn { color: var(--r4-ink, #F4F1EC); }
+body.night .dc-page-wrap .dc-drop .dc-sz, body.night .dc-page-wrap .dc-drop .dc-sent li.dc-empty { color: var(--r4-ink2, rgba(244,241,236,.7)); }
+/* [D3c, 3 Dec 2026] found while checking that box: at night on a laptop the document cards (ours and the client's) stayed
+   near-white while their words turned light, so the titles could hardly be read. They take the night colours too. */
+body.r4.night .dc-doc { background: var(--r4-card); border-color: var(--r4-line); color: var(--r4-ink); }
+body.r4.night .dc-doc.dc-waiting { border-color: var(--r4-ink2); box-shadow: inset 0 0 0 1px var(--r4-ink2); }
+body.r4.night .dc-thumb, body.r4.night .dc-cthumb { background: var(--r4-inner); border-color: var(--r4-line); }
+body.r4.night .dc-kind { color: var(--r4-lab); }
+body.r4.night .dc-zone { background: var(--r4-inner); border-color: rgba(242, 242, 242, .22); }
+body.r4.night .dc-zone.dc-over { background: var(--r4-sel); border-color: var(--r4-ink2); }
+body.r4.night .dc-zhint { color: var(--r4-ink2); }
+body.r4.night .dc-doc .dc-ournote { color: var(--r4-ink2); }
+/* index.html darkens these at night for the old light cards (#4a5557 !important); on the dark cards they turn light */
+body.r4.night:not(.embed) .dc-doc .dc-date, body.r4.night:not(.embed) .panelpage .dc-card .dc-date, body.r4.night:not(.embed) .panelpage .dc-meta { color: var(--r4-ink2) !important; }

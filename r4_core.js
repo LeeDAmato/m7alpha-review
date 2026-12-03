@@ -829,7 +829,7 @@
     C.refs.thumbs = thumbs; C.refs.bar = bar;
     const left = E("div", { class: "r4c-docarea" + (pages.length ? "" : " slides") },
       thumbs ? E("div", { class: "r4c-dochead" }, thumbs, E("p", { class: "r4c-dochint", text: "Click a page, or use the arrows." }), bar) : null, wrap);
-    const col = E("div", { class: "r4c-col" }, docAnswerBox(p), docComments(p), docDetails(p));
+    const col = E("div", { class: "r4c-col" }, docAnswerBox(p), docTask(p), docComments(p), docDetails(p));
     requestAnimationFrame(syncDoc);
     return E("div", { class: "r4c-body" }, flashLine(), E("div", { class: "r4c-split" }, left, col));
   }
@@ -864,6 +864,15 @@
       E("p", { class: "r4c-lead" }, E("b", { text: "M7Alpha needs your answer. " }), q ? q.text : `Approve the ${word} as it is, or say what should change.`),
       c.note ? E("p", { class: "r4c-from" }, E("b", { text: "From M7Alpha: " }), String(c.note)) : null,
       E("div", { class: "r4c-row" }, ...btns), E("p", { class: "r4c-status", role: "status", "aria-live": "polite" }));
+  }
+  // [join-up C2, Lee 2 Dec 2026] the document's task inside its review window (panel_docs.js draws it: ours editable,
+  // the client's read only). Nothing when the Documents part is missing or there is no task to show.
+  function docTask(p) {
+    try {
+      const c = p.panel.c, doc = Object.assign({}, c.data || {}, { id: c.id, title: c.title, answer_by: c.answer_by, waiting: c.waiting });
+      if (!window.M7Docs || typeof M7Docs.taskBox !== "function") return null;
+      const box = M7Docs.taskBox(doc, PCTX, c); box.classList.add("r4c-box", "r4c-task"); return box;
+    } catch (e) { return null; }
   }
   function docDetails(p) {
     const c = p.panel.c, d = c.data || {}, pages = docPages(p).length || d.page_count;
