@@ -834,12 +834,14 @@
       onmouseleave: (e) => { e.currentTarget.__hvSkip = false; hvLater(); } },
       pic, h("span", { class: "r4p-meta" }, h("b", { text: type }), meta ? " · " + meta : ""));
   }
+  // [G, round 3 B1] a person limited to pages without Home, or without Tasks (no tasks on their Home): Content does not point to tasks on Home
+  const noTaskHome = () => { try { const s = window.R4ONLY && R4ONLY.pages(); return !!s && !(s.has("home") && s.has("tasks")); } catch (e) { return false; } };
   function rowEl(r, ps, opts) {
     // [27 Nov 2026] Lee: "I want all cards to be visible ... using multiple rows, instead of having a slider": every row wraps,
     // no arrows and no "See all"
     const o = opts || {}, wide = true;
     const waitN = r.pieces.filter((p) => p.waiting).length;
-    let sub = o.lit ? countWords(r.pieces) : r.fromTask ? ["Task on Home", waitN ? `${waitN} to review` : "", r.by ? "answer by " + shortDay(r.by) : ""].filter(Boolean).join(" · ") : r.sub;
+    let sub = o.lit ? countWords(r.pieces) : r.fromTask ? [noTaskHome() ? "" : "Task on Home", waitN ? `${waitN} to review` : "", r.by ? "answer by " + shortDay(r.by) : ""].filter(Boolean).join(" · ") : r.sub;
     // [1 Dec 2026, review A4] with emails folded into a series tile, "N pieces" counts what this row shows (a series tile
     // counts its emails here); r4_merge.js counts the same way (data-count)
     if (o.entries && /^\d+ pieces?$/.test(String(sub || ""))) { const n = o.entries.reduce((a, e) => a + (e.chain ? e.count || 1 : 1), 0); sub = plural(n, "piece", "pieces"); }
@@ -896,7 +898,7 @@
       ...taskRows.map((r) => { const n = r.pieces.filter((x) => x.waiting).length;
         return h("button", { type: "button", class: "r4p-fchip", "aria-pressed": String(CS.task === r.key), onclick: () => pickTask(CS.task === r.key ? null : r.key) }, n ? `${r.title} · ${n}` : r.title); })) : null;
     root.append(h("div", { class: "r4p-top" }, h("div", {}, h("h1", { class: "r4p-h1", text: "Content" }),
-      h("p", { class: "r4p-sub", text: nw("Every post, Story and advert, grouped the same way as your tasks on Home.") }))), filters);
+      h("p", { class: "r4p-sub", text: nw(noTaskHome() ? "Every post, Story and advert, grouped by the task it belongs to." : "Every post, Story and advert, grouped the same way as your tasks on Home.") }))), filters);
     // [1 Dec 2026] the view: a new arrival from a Home task starts on All; otherwise the view chosen last (or the address's)
     if (VW.view == null) VW.view = urlView() || "all";
     if (opts.row && !opts._redraw) VW.view = "all";

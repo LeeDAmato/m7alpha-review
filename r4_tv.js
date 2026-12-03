@@ -1200,7 +1200,7 @@
   // Home), no session counts or "Sessions waiting on you" on Home, no session labels on tasks, no tasks panel.
   const sessOwner = () => { try { return TEAM.owner === true; } catch (e) { return false; } };
   const wsAsked = () => String(new URLSearchParams(location.search).get("page") || "").toLowerCase();
-  const wsPage = () => { const p = wsAsked(); return ["tasks", "calendar"].includes(p) || (p === "sessions" && sessOwner()) ? p : "home"; };
+  const wsPage = () => { const p = wsAsked(); return ["tasks", "calendar", "reports"].includes(p) || (["sessions", "accounts"].includes(p) && sessOwner()) ? p : "home"; };
   const wsStore = (k, v) => { try { if (v === undefined) return store.get(k); store.set(k, v); } catch (e) { return null; } };
   function wsRemember() {          // the last workspace used, once per page load, only for our own team view
     if (WS.remembered) return; WS.remembered = true;
@@ -1449,7 +1449,7 @@
         sub.textContent = SN.n ? nw(plural(SN.n, "session needs you", "sessions need you") + ".") : "Today across every client.";
         body.replaceChildren(wsYesSec(null),
           SN.nodes.length ? E("section", { class: "r4ws-sec r4ws-needs", "aria-label": "Needs you" }, E("h2", { class: "r4ws-h", text: "Needs you" }), ...SN.nodes) : "",
-          wsCalm("This arrives with the next update."), newsSec);
+          wsCalm("Today's tasks across every client show here with the next update."), newsSec);      // [G, round 3 B6] not the same line twice
         return;
       }
       const yes = Array.isArray(d.waiting_yes) ? d.waiting_yes.filter((y) => y && y.id != null) : null;
@@ -2012,17 +2012,36 @@
     if (logo) logo.after(a); else nav.prepend(a);
     sessBadge(); wsSessCount();
   }
+  // [G, Lee 3 Dec 2026] two pages of their own, each in its own file, fetched the first time it is opened:
+  //   Reports  (the whole team): panel_workreports.js / .css, window.M7WorkReports.render(root, env)
+  //   Accounts (the board's owner only, like Sessions): panel_accounts.js / .css, window.M7Accounts.render(root, env)
+  // env: { E, sb, team, owner, me, clients, icons }. render() fills root once and looks after itself from then on.
+  const WSX = { reports: { file: "panel_workreports", api: "M7WorkReports", title: "Reports" }, accounts: { file: "panel_accounts", api: "M7Accounts", title: "Accounts" } };
+  function wsExtraLoad(x) {
+    if (x.p) return x.p;
+    return (x.p = new Promise((ok, no) => {
+      if (!document.querySelector(`link[href="${x.file}.css"]`)) document.head.append(E("link", { rel: "stylesheet", href: x.file + ".css" }));
+      const s = document.createElement("script"); s.src = x.file + ".js"; s.onload = () => (window[x.api] ? ok(window[x.api]) : no(new Error("empty"))); s.onerror = () => no(new Error("load"));
+      document.head.append(s);
+    }).catch((e) => { x.p = null; throw e; }));
+  }
+  function wsExtra(root, pg) {
+    const x = WSX[pg], wait = E("p", { class: "r4p-note", text: "Opening " + x.title + "…" });
+    root.append(E("div", { class: "r4p-top" }, E("div", {}, E("h1", { class: "r4p-h1", text: x.title }))), wait);
+    wsExtraLoad(x).then((api) => { if (!root.isConnected) return; root.replaceChildren(); api.render(root, { E, sb: TEAM.sb, team: true, owner: sessOwner(), me: TEAM.me, clients: TEAM.clients || [], internal: TEAM.internal || null, icons: MICON }); })
+      .catch((e) => { console.warn("R4-ws " + pg, e); wait.textContent = x.title + " didn't open. Please reload the page."; });
+  }
   function wsRender(el, opts) {
     // [E5] page=sessions for someone who is not the board's owner: Home, and the address says so
-    if (wsAsked() === "sessions" && !sessOwner()) { try { R4.setUrl({ page: null, card: null }, "replace"); } catch (e) {}
-      try { const q = new URLSearchParams(location.search); if (q.get("page") === "sessions") { q.delete("page"); q.delete("card"); history.replaceState(history.state, "", location.pathname + "?" + q.toString() + location.hash); } } catch (e) {} }
+    if (["sessions", "accounts"].includes(wsAsked()) && !sessOwner()) { try { R4.setUrl({ page: null, card: null }, "replace"); } catch (e) {}
+      try { const q = new URLSearchParams(location.search); if (["sessions", "accounts"].includes(q.get("page"))) { q.delete("page"); q.delete("card"); history.replaceState(history.state, "", location.pathname + "?" + q.toString() + location.hash); } } catch (e) {} }
     const pg = wsPage();
     TV.page = "ws:" + pg;
-    // Tasks and Sessions hold their own state (the sheet, the board): a quiet redraw of the same page leaves them alone
+    // Tasks, Sessions, Reports and Accounts hold their own state: a quiet redraw of the same page leaves them alone
     const cur = el.querySelector(":scope > .r4ws-page");
-    if (cur && cur.dataset.ws === pg && (pg === "tasks" || pg === "sessions")) return;
+    if (cur && cur.dataset.ws === pg && ["tasks", "sessions", "reports", "accounts"].includes(pg)) return;
     const root = E("div", { class: "r4p r4ws-page r4ws-" + pg + (pg === "home" ? " r4p-home" : pg === "calendar" ? " r4p-calendar" : ""), "data-ws": pg, "data-page": "ws-" + pg });
-    if (pg === "tasks") wsTasksPage(root); else if (pg === "sessions") wsSessions(root); else if (pg === "calendar") wsCalendar(root); else wsHome(root);
+    if (pg === "tasks") wsTasksPage(root); else if (pg === "sessions") wsSessions(root); else if (pg === "calendar") wsCalendar(root); else if (WSX[pg]) wsExtra(root, pg); else wsHome(root);
     const keep = cur && cur.dataset.ws === pg ? window.scrollY : null;
     el.replaceChildren(root); el.__r4p = "ws-" + pg;
     if (keep != null) window.scrollTo(0, keep); else { try { window.scrollTo(0, 0); } catch (e) {} }
@@ -2030,7 +2049,7 @@
   function wsMenu(nav, list) {
     const pg = wsPage();
     const item = (key, label) => { const b = mItem(key, label, pg === key, () => wsGo(key)); b.classList.add("r4ws-item"); return b; };
-    list.replaceChildren(item("home", "Home"), item("tasks", "Tasks"), item("calendar", "Calendar"));      // [round 6] Sessions is the button at the top of the menu
+    list.replaceChildren(item("home", "Home"), item("tasks", "Tasks"), item("calendar", "Calendar"), item("reports", "Reports"), ...(sessOwner() ? [item("accounts", "Accounts")] : []));      // [round 6] Sessions is the button at the top of the menu
     // [round 3] Home's number: what waits on Lee's yes (from the overview, read at most once a minute)
     if (WS.yesN) wsYesBadge(new Array(WS.yesN));
     wsOverview().then((d) => { if (d && Array.isArray(d.waiting_yes)) wsYesBadge(d.waiting_yes); });
@@ -2060,6 +2079,7 @@
     // [2 Dec 2026] the Internal workspace's menu
     home: SVGI('<path d="M4 10.5 12 4l8 6.5V19a1 1 0 0 1-1 1h-4.5v-6h-5v6H5a1 1 0 0 1-1-1Z"/>'),
     calendar: SVGI('<rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 9.5h17M8 3v4M16 3v4"/>'),
+    accounts: SVGI('<circle cx="9" cy="8.5" r="3.5"/><path d="M2.8 19.5c.5-3.4 3-5.3 6.2-5.3s5.7 1.9 6.2 5.3"/><path d="M16 5.4a3.3 3.3 0 0 1 0 6.2M18 14.6c1.8.8 2.9 2.500 3.2 4.900"/>'),
     sessions: SVGI('<rect x="3.5" y="4.5" width="17" height="12" rx="2"/><path d="M8.5 20h7M12 16.5V20M7 9h5M7 12h8"/>'),
   };
   addEventListener("popstate", () => { if (wsOn()) setTimeout(() => { try { wsShow(); } catch (e) {} }, 0); });      // Back and forward between the workspace's pages

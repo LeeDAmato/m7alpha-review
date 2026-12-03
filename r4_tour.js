@@ -73,6 +73,10 @@
       wait: ["Waiting for your answer", "The “Waiting for you” label means we need your answer. Open it, read it, then click the button that fits."],
       docs: ["Plans and other papers", "Your plans and other papers from us are here too. You can read them again at any time."],
     },
+    docs: {      // [G, round 3 B4] the Documents page
+      list: ["Your documents", "Plans, reports and other papers from us are kept here. Click Read to open one. Click Download to keep a copy."],
+      send: ["Send us files", "Drop your own photos, videos or news here. They go straight to our team."],
+    },
     tasks: {
       yours: ["What we need from you", "These are the tasks we need from you. Tick the circle when one is done."],
       yoursNoTick: ["What we need from you", "These are the tasks we need from you. We tick each one off when it is done."],
@@ -258,6 +262,11 @@
       () => sectionStep("Reports", W.reports.list),
       () => step(W.reports.wait, all("#r3reports .r3rep").find((b) => vis(b) && b.querySelector(".r3wait"))),
       () => sectionStep("Documents", W.reports.docs),
+    ],
+    docs: [      // [G, round 3 B4] plays only when asked for (Help / How it works): pageReady() has no line for it
+      () => { const l = first("#app .dc-list"); return l && vis(l) ? step(W.docs.list, [first("#app .dc-head"), l].filter(Boolean)) : null; },
+      () => { const d = first("#app .dc-drop"); return d && vis(d) ? step(W.docs.send, d) : null; },
+      helpStep,
     ],
     tasks: [
       () => { const s = taskSec(/^Your side/); if (!s) return null; return step(first("button.tk-tick", s) ? W.tasks.yours : W.tasks.yoursNoTick, s); },

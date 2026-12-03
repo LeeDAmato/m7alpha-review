@@ -34,6 +34,17 @@
       { k: "search", sel: ".tk-bar .tk-tools > .tk-q" },
       { k: "show", lab: "Show", sel: ".tk-bar > .tk-filters" },
       { k: "more", lab: "Narrow it down", sel: ".tk-bar > .tk-tools" }] },
+    // [G, 3 Dec 2026] the Internal workspace's Reports and Accounts (panel_workreports.js, panel_accounts.js): each group is a
+    // direct child of the page's root with the class named here; a group that is not drawn is left out
+    { page: "workreports", root: "#app > .r4ws-reports", top: ":scope > .r4p-top", groups: [
+      { k: "view", lab: "Show", sel: ":scope > .wr-fview" },
+      { k: "client", lab: "Client", sel: ":scope > .wr-fclient" },
+      { k: "who", lab: "Who", sel: ":scope > .wr-fwho" },
+      { k: "dates", lab: "Dates", sel: ":scope > .wr-fdates" }] },
+    { page: "accounts", root: "#app > .r4ws-accounts", top: ":scope > .r4p-top", groups: [
+      { k: "search", sel: ":scope > .ac-fsearch" },
+      { k: "show", lab: "Show", sel: ":scope > .ac-fshow" },
+      { k: "client", lab: "Studio", sel: ":scope > .ac-fclient" }] },      // [G, round 3] one name on the Accounts page
     { page: "sessions", root: "#app > .r4ws-sessions", top: ":scope > .r4ws-stop", groups: [
       { k: "state", lab: "Show", sel: ":scope > .r4ws-sfil" },
       { k: "agent", lab: "Assistant", sel: ":scope > .r4ws-sfil2" },
@@ -142,7 +153,7 @@
     }
     let rc = null, root = null;
     for (const x of RECIPES) {
-      if (x.page === "sessions") { let own = false; try { own = TEAM.owner === true; } catch (e) {} if (!own) continue; }      // [E5] the board's owner only
+      if (x.page === "sessions" || x.page === "accounts") { let own = false; try { own = TEAM.owner === true; } catch (e) {} if (!own) continue; }      // [E5] the board's owner only
       const r = app.querySelector(x.root); if (r && !r.closest("#modal, .r4c, #r4tvc")) { rc = x; root = r; break; } }
     if (!rc) { clearBody(); return; }
     let rail = root.querySelector(":scope > .r4rail");
