@@ -281,3 +281,12 @@
   body.r4 .r4c-m-card .r4p-docmore .r4p-ask .r4c-from.r4p-asknote { margin: 6px 0 0; }
   body.r4 .r4c-m-card .r4p-docmore .r4p-ask:not(:has(.r4c-lead)):not(:has(.r4c-from:not([hidden]))) { display: none; }
 }
+
+/* [4 Dec 2026, Lee] an answered piece on a phone: the artwork at full width at the top of the sheet, to play and swipe through */
+@media (max-width: 900px) {
+  body.r4 .r4c-m-side .r4c-sgrid.nopic { grid-template-columns: minmax(0, 1fr); }
+  body.r4 .r4c-m-side .r4c-sbody > .r4c-art { flex: none; width: 100%; }
+  body.r4 .r4c-m-side .r4c-sbody > .r4c-art > .r4c-stage { flex: none; height: min(58vh, 560px); }
+  body.r4 .r4c-m-side .r4c-sbody > .r4c-art .r4c-fit > .r4c-prev { left: 8px; }
+  body.r4 .r4c-m-side .r4c-sbody > .r4c-art .r4c-fit > .r4c-next { right: 8px; }
+}

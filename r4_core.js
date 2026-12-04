@@ -225,7 +225,7 @@
     if (!p) { try { showToast("This piece isn't here any more."); hideToastLater(3500); } catch (e) {} if (urlParams().get("open") === id) urlClear(); return false; }
     const fresh = !C.root;
     if (!p.waiting && !(C.run && C.run.answers.has(id))) {
-      ensureRoot("side"); C.id = id; C.sideP = p; C.run = null; C.end = false; C.flash = null; drawSide();
+      ensureRoot("side"); C.id = id; C.sideP = p; C.run = null; C.end = false; C.flash = null; C.refs = {}; C.slide = pickedAt(p); drawSide();
     } else {
       const rowKey = opts.rowKey || (() => { try { return R4D.rowOf(id); } catch (e) { return null; } })();
       if (!C.run || C.run.key !== rowKey || !C.run.ids.includes(id)) C.run = makeRun(rowKey, p);
@@ -237,6 +237,11 @@
     else urlOpen(id, fresh ? "push" : "replace");
     if (opts.newRow && C.run) urlRow(C.run.key);
     return true;
+  }
+  // [4 Dec 2026] a pick-one that was answered opens on the option that was picked
+  function pickedAt(p) {
+    try { const s = p.it && statusOf(p.it), want = s && s.choice ? JSON.stringify(s.choice) : ""; if (!want) return 0;
+      return Math.max(0, (p.media || []).findIndex((m) => m.id && want.includes(m.id))); } catch (e) { return 0; }
   }
   function resetPiece() {
     C.slide = 0; C.view = 0; C.picks = {}; C.docDraft = { all: "", pages: {} }; C.refs = {};
@@ -434,10 +439,10 @@
     const nx = m[k + 1]; if (nx && nx.type === "image") { const im = new Image(); im.src = mediaUrl(nx.path); }
   }
   function setSlide(k) {
-    const p = cur(); if (!p) return;
+    const p = cur() || C.sideP; if (!p) return;
     const n = (p.media || []).length; if (n < 2) return;
     k = Math.max(0, Math.min(k, n - 1)); if (k === C.slide) return;
-    C.slide = k; drawArt(p, C.shape); syncComments(p);
+    C.slide = k; drawArt(p, C.shape); if (C.mode === "card") syncComments(p);
   }
 
   // ---------- the right column ----------
@@ -724,7 +729,7 @@
   }
 
   // ---------- articles and wording ----------
-  function bodyArticle(p) {
+  function paperOf(p) {
     const it = p.it || {}, paper = E("article", { class: "r4c-paper" });
     const media = it.media || p.media || [];
     const feat = media.find((m) => /featured|cover|header/i.test(m.label || ""));
@@ -741,7 +746,10 @@
       const para = E("p"); lines.forEach((l, k) => { if (k) para.append(E("br")); para.append(plain(l)); }); paper.append(para);
     }
     if (!text.trim()) paper.append(E("p", { class: "r4c-empty", text: "There's no text on this piece yet." }));
-    const left = E("div", { class: "r4c-paperwrap" }, paper);
+    return E("div", { class: "r4c-paperwrap" }, paper);
+  }
+  function bodyArticle(p) {
+    const left = paperOf(p);
     const col = E("div", { class: "r4c-col" }, answerBox(p, "article"), commentsBox(p, "article"), detailsBox(p));
     return E("div", { class: "r4c-body" }, flashLine(), E("div", { class: "r4c-split" }, left, col));
   }
@@ -1046,7 +1054,17 @@
       setSlide: (k, redraw) => { C.slide = Math.max(0, k); if (redraw) drawSide(true); },
       pins: (box, m) => { const ps = pinsOf(p, m); if (ps.length && window.R4PIN) R4PIN.attach(box, { pins: ps }); },
       nav: (id) => open(id), redraw: () => { if (C.root && C.mode === "side" && C.id === p.id) drawSide(true); } }) : null;
-    const pic = emSide ? null : p.thumb ? E("div", { class: "r4c-sthumb" }, E("img", { src: p.thumb, alt: cleanTitle(p.title), decoding: "async" })) : null;
+    // [4 Dec 2026, Lee: "Even if approved, they should get a large window and be able to still see/play content fully as with
+    // unapproved content"] the artwork as in the waiting card (the player, every slide, both sizes); an article on a laptop as a
+    // page to read. On a laptop the panel is the large window; on a phone the artwork is at the top of the sheet.
+    const wide = !matchMedia("(max-width: 900px)").matches, hasArt = !emSide && !p.panel && (p.media || []).some((m) => m && (m.path || m.type === "text"));
+    let big = null, kept = null;      // kept: after a note is sent the same artwork stays, so a video keeps its place
+    if (emSide && wide) big = E("div", { class: "r4c-art r4em-art" }, emSide.el);
+    else if (shape === "article" && wide) big = paperOf(p);
+    else if (hasArt) { kept = keepStatus && C.refs.art && C.refs.artOf === p.id ? C.refs.art : null; big = kept || E("div", { class: "r4c-art" }); C.refs.art = big; C.refs.artOf = p.id; C.shape = shape === "two" ? "two" : "post"; }
+    C.big = !!big; if (!big) C.shape = null;
+    C.root.classList.toggle("r4c-big", !!big && wide);
+    const pic = emSide || big ? null : p.thumb ? E("div", { class: "r4c-sthumb" }, E("img", { src: p.thumb, alt: cleanTitle(p.title), decoding: "async" })) : null;
     // the pins already on its first picture (read only here: the piece has been answered)
     try { const m0 = (p.media || [])[0]; if (pic && window.R4PIN && m0 && m0.type === "image" && pinsOf(p, m0).length) R4PIN.attach(pic, { pins: pinsOf(p, m0) }); } catch (e) {}
     const det = detailsBox(p);
@@ -1076,8 +1094,12 @@
     C.card.replaceChildren(
       E("header", { class: "r4c-head" }, E("div", { class: "r4c-hl" }, E("div", { class: "r4c-chips" }, chip(typeLabel(p, shape), "type"), chip(stText, st[1])),
         E("h2", { class: "r4c-title", id: "r4c-title", text: cleanTitle(p.title) })), E("div", { class: "r4c-hr" }, closeBtn())),
-      E("div", { class: "r4c-sbody" }, E("div", { class: "r4c-wash t-" + tone, role: "status" }, line),
-        pic || det ? E("div", { class: "r4c-sgrid" + (pic ? "" : " nopic") }, pic, det) : null, emSide ? emSide.el : null, captionBox(p), actBox));
+      ...(() => {
+        const sb = E("div", { class: "r4c-sbody" }, E("div", { class: "r4c-wash t-" + tone, role: "status" }, line), big && !wide ? big : null,
+          pic || det ? E("div", { class: "r4c-sgrid" + (pic ? "" : " nopic") }, pic, det) : null, emSide && !big ? emSide.el : null, big && shape === "article" && wide ? null : captionBox(p), actBox);
+        return big && wide ? [big, sb] : [sb];
+      })());
+    if (!kept && C.refs.art && C.refs.art === big) drawArt(p, C.shape);
     if (status) { const s = C.card.querySelector(".r4c-status"); if (s) s.replaceWith(status); }
   }
 
@@ -1094,7 +1116,7 @@
       else if (!e.shiftKey && (document.activeElement === z || !C.card.contains(document.activeElement))) { e.preventDefault(); a.focus(); }
       return;
     }
-    if (typing || e.altKey || e.ctrlKey || e.metaKey || C.mode !== "card" || C.end) return;
+    if (typing || e.altKey || e.ctrlKey || e.metaKey || (C.mode !== "card" && !(C.mode === "side" && C.big)) || C.end) return;
     const k = e.key;
     if (k === "ArrowLeft" || k === "ArrowRight") {
       const d = k === "ArrowRight" ? 1 : -1;
