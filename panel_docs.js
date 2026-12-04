@@ -54,6 +54,8 @@
     return n ? { p_token: null, p_name: n } : { p_token: null };
   }
   const NAME_FIRST = "Please type your name first, so M7Alpha knows who it's from.";
+  // [SHEETS, 3 Dec 2026] editable sheets join the list (panel_sheets.js, window.M7Sheets); nothing changes without it
+  const sheetsJoin = (list, ctx, docs) => { try { if (window.M7Sheets && typeof window.M7Sheets.join === "function") window.M7Sheets.join(list, ctx, docs || []); } catch (e) {} };
 
   async function call(ctx, fn, args) {
     const r = await ctx.rpc(fn, args);
@@ -395,6 +397,7 @@
         const docs = r.documents || [];
         list.replaceChildren(...(docs.length ? docs.map((d) => docTile(d, ctx, load))
           : [h("p", { class: "dc-empty", text: "Nothing here yet. When M7Alpha sends you a proposal, plan, guide or report, it shows here." })]));
+        sheetsJoin(list, ctx, docs);
       } catch (e) {
         if (String(e.message) === "not_allowed") return locked(ctx, el);
         list.replaceChildren(h("p", { class: "dc-empty", text: "Your documents didn't load. Please refresh the page." }));
@@ -518,6 +521,7 @@
         const r = await call(ctx, "get_documents_team", { p_client_code: ctx.code });
         list.replaceChildren(...((r.documents || []).length ? r.documents.map(teamDoc)
           : [h("p", { class: "dc-empty", text: "No documents for this client yet. A session adds one with panel_docs_admin.py doc-add." })]));
+        sheetsJoin(list, ctx, r.documents || []);
       } catch (e) { list.replaceChildren(h("p", { class: "dc-empty", text: "Documents didn't load: " + e.message })); }
       try {
         const u = await call(ctx, "get_uploads", { p_token: null, p_client_code: ctx.code, p_job: null });
