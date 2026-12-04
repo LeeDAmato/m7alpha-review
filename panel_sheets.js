@@ -17,6 +17,7 @@
   const RNW = 52, HH = 40, RH = 36, FH = 36;              // row-number column, header, row and totals heights (px)
   const MISSING = /PGRST202|Could not find the function|HTTP 404|schema cache/i;
   const WAIT_LINE = "Sheets are not switched on yet. They start working once Lee says yes to the update that comes with them.";
+  const CLEAR_WAIT = "Clearing old history is not switched on yet. It starts working once you say yes to the update that comes with it.";     // setup_51
   // "They can edit" is the board owner's switch only (Lee; index.html keeps setup_43's is_board_owner() as TEAM.owner, as
   // panel_tasks.js and r4_tv.js read it). The database checks it again (sheet_team_client_edit -> is_board_owner()).
   const isOwner = () => { try { return TEAM.owner === true; } catch (e) { return false; } };
@@ -35,7 +36,9 @@
   };
   // every answer that is not a success, in fixed plain words: the server's own text never reaches the screen
   const LIMIT_SAY = { rows: "A sheet holds up to 5,000 rows.", columns: "A sheet holds up to 40 columns.",
-    changes: "That is too much to save at once. Save it in smaller parts.", kept_rows: "This sheet has kept too many deleted rows. Ask M7Alpha to tidy it." };
+    changes: "That is too much to save at once. Save it in smaller parts.", kept_rows: "This sheet has kept too many deleted rows. Ask M7Alpha to tidy it.",
+    day: "Too many changes to this list today. Ask M7Alpha." };
+  const KEPT_OWNER = "This sheet has kept too many deleted rows. Open History and press Clear old history.";          // for the owner, who has the button
   // round 4b: a save refused because it was too large (no numbers, no technical words)
   const HELD_HEAD = "That change is too large to save in one go.";
   const HELD_TEXT = "What you typed is still on your screen, and nothing more is saved until you choose. Try again sends it in smaller parts; Give it up puts the list back as it was last saved.";
@@ -46,12 +49,13 @@
     not_found: "This sheet isn't here any more.", not_shown: "Show it on their Documents page first.", not_owner: "Only Lee can change this.",
     not_allowed: "You are not signed in as the team any more. Sign in again.", sign_in: "Please sign in to change this list.",
     not_editable: "M7Alpha has switched off changes to this list.", not_for_clients: "Only M7Alpha can do that.",
+    cleared: "That part of the history has been cleared.", no_entry: "That change is not in the history any more. Open History again.",
     empty: "There was nothing to save.", bad: "Some values don't fit their column.", columns: "Add at least one column.",
   };
   // r: an answer {error, what, problems}, an Error from api() (message "missing" or "net") or from failed() (.code), or a code
   function sayErr(r) {
     const e = r instanceof Error ? (r.code || (r.missing ? "missing" : "net")) : r && typeof r === "object" ? r.error : r;
-    if (e === "limit") return LIMIT_SAY[r.what] || LIMIT_SAY.changes;
+    if (e === "limit") return (r.what === "kept_rows" && isOwner() ? KEPT_OWNER : LIMIT_SAY[r.what]) || LIMIT_SAY.changes;
     if (e === "bad" && r && r.problems && r.problems[0] && WHY[r.problems[0].code]) return WHY[r.problems[0].code];
     return SAY[e] || WHY[e] || "That didn't work. Press Refresh and try again.";
   }
@@ -82,6 +86,7 @@
   const shortDay = (iso) => { const d = new Date(iso); return isNaN(d) ? "" : d.getDate() + " " + MON[d.getMonth()]; };
   const when = (iso) => { const d = new Date(iso); if (isNaN(d)) return ""; return d.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" }) + ", " + d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }); };
   const whenS = (iso) => { const d = new Date(iso); if (isNaN(d)) return ""; return d.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" }) + ", " + d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", second: "2-digit" }); };
+  const whenY = (iso) => { const d = new Date(iso); return isNaN(d) ? "" : d.getDate() + " " + MON[d.getMonth()] + " " + d.getFullYear() + ", " + d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }); };     // a cleared date can be a year ago
   const pgTime = (t) => String(t || "").replace(" ", "T").replace(/([+-]\d{2})$/, "$1:00");      // Postgres text time -> ISO
   const plural = (n, one, many) => n.toLocaleString("en-GB") + " " + (n === 1 ? one : (many || one + "s"));
   const isUuid = (s) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(s || ""));
@@ -356,6 +361,8 @@
       clientEdit: (id, on) => call("sheet_team_client_edit", { p_id: id, p_on: !!on }),
       history: (id, row, before) => call("sheet_team_history", { p_id: id, p_row: row || null, p_before: before || null, p_limit: 200 }),
       putBack: (id, fromId, after, row) => call("sheet_team_put_back", { p_id: id, p_from_id: fromId || null, p_after: after || null, p_row: row || null }),
+      clearLook: (id, days) => call("sheet_team_clear_look", { p_id: id, p_days: days }),
+      clear: (id, upTo) => call("sheet_team_clear", { p_id: id, p_up_to: upTo }),
     };
   }
 
@@ -370,7 +377,7 @@
       const card = h("div", { class: "ss-mcard" + (opts.wide ? " ss-mwide" : ""), role: "dialog", "aria-modal": "true", "aria-label": title },
         h("h3", { class: "ss-mtitle", text: title }), h("div", { class: "ss-mbody" }, body), h("div", { class: "ss-mrow" }, btns));
       const box = h("div", { class: "ss-modal ss-scope" + (document.body.classList.contains("night") ? " ss-night" : ""), onmousedown: (e) => { if (e.target === box && !opts.sticky) close(null); } }, card);
-      const onKey = (e) => { if (e.key === "Escape") { e.stopPropagation(); e.preventDefault(); close(null); } };
+      const onKey = (e) => { if (e.key === "Escape") { e.stopPropagation(); e.preventDefault(); if (!(opts.busy && opts.busy())) close(null); } };
       document.addEventListener("keydown", onKey, true);
       document.body.append(box);
       const f = card.querySelector("input, select, textarea") || btns[btns.length - 1];
@@ -1540,8 +1547,84 @@
         case "edit_on": return `${who} let them edit it.`;
         case "edit_off": return `${who} stopped their editing.`;
         case "put_back": { const n = e.new || {}; return e.row ? `${who} put the row ${row} back (${plural(n.undone || 0, "change")} undone).` : `${who} put the whole sheet back as it was on ${when(pgTime(n.after || n.cut))} (${plural(n.undone || 0, "change")} undone).`; }
+        case "cleared": { const n = e.new || {}; return `${who} cleared the old history up to ${whenY(n.up_to_at)} (${clearBits(n)}).`; }
         default: return `${who} made a change.`;
       }
+    }
+    const clearBits = (n) => { const b = [plural(n.entries || 0, "change")]; if (n.rows) b.push(plural(n.rows, "deleted row")); if (n.columns) b.push(plural(n.columns, "deleted column")); return b.length > 1 ? b.slice(0, -1).join(", ") + " and " + b[b.length - 1] : b[0]; };
+    // ----- clear old history (the board owner, the whole sheet; setup_51). The database works out what would go and clears exactly
+    // that, in parts; one that broke off is finished by asking again. What is in the sheet now is never touched. -----
+    async function clearOld() {
+      if (!isOwner()) return;
+      if (st.ed) commitEdit(false);
+      if (pendingCount() || st.inflight || st.held) { await flushAll(); if (pendingCount() || st.inflight || st.held) { if (!st.errLine && !st.held) setStatus("error", "Save the open changes first."); return; } }
+      const keep = h("select", { class: "ss-in", "aria-label": "Keep" }, [[7, "the last 7 days"], [30, "the last 30 days"], [90, "the last 90 days"], [365, "the last 12 months"], [0, "nothing: clear everything up to now"]]
+        .map(([v, l]) => h("option", { value: String(v), text: l })));
+      keep.value = "30";
+      const counts = h("p", { class: "ss-mtext", role: "status", "data-clear": "counts" }), warn = h("p", { class: "ss-mtext", "data-clear": "warn" }), msg = h("p", { class: "ss-merr", role: "alert" });
+      let red = null, ghost = null, look = null, turn = 0, busy = false, started = false, begun = false, unsure = false, upTo = null, gone = 0;
+      const ready = (label, on) => { if (red) { red.textContent = label; red.disabled = !on; } };
+      async function count() {
+        const my = ++turn; look = null; ready("Clear it for good", false); msg.textContent = ""; warn.textContent = ""; counts.textContent = "Counting...";
+        const days = Number(keep.value);
+        let r; try { r = await A.clearLook(id, days); } catch (e) { r = e; }
+        if (my !== turn) return;
+        if (r && r.missing) { counts.textContent = CLEAR_WAIT; keep.disabled = true; return; }
+        if (!r || r instanceof Error || r.error) { counts.textContent = ""; msg.textContent = "It wasn't counted. " + sayErr(r || "net"); return; }
+        look = r;
+        if (r.up_to == null && !r.left_over) { counts.textContent = days ? "There is nothing older than that. Nothing needs clearing." : "There is no history to clear."; return; }
+        if (r.up_to == null) {
+          counts.textContent = `An earlier clearing stopped half way. ${plural(r.left_over, "change")} ${r.left_over === 1 ? "is" : "are"} still to be removed.`;
+          ready("Finish clearing", true); return;
+        }
+        const mb = r.bytes >= 1e6 ? ` That is about ${Math.round(r.bytes / 1e6).toLocaleString("en-GB")} MB.` : "";
+        counts.textContent = `This clears ${clearBits(r)}. The oldest change is from ${whenY(r.oldest_at)}.${mb}` + (r.left_over ? ` It also finishes an earlier clearing (${plural(r.left_over, "change")}).` : "");
+        warn.replaceChildren(h("b", { text: "What is in the sheet now stays exactly as it is." }),
+          ` Old changes up to ${whenY(r.up_to_at)}, and the rows and columns deleted by then, will be gone for good. This can't be undone, and nobody can put the sheet back to before that date.`);
+        ready("Clear it for good", true);
+      }
+      keep.addEventListener("change", count);
+      // one press: ask until nothing is left. The first call sets where the history now begins and removes no change yet; asked
+      // again with the same number it only goes on removing, so a press after a broken-off one is always safe
+      async function run() {
+        if (busy || !look) return false;
+        busy = true; keep.disabled = true; ghost.disabled = true; msg.textContent = ""; ready("Clearing...", false);
+        if (!started) upTo = look.up_to == null ? 0 : look.up_to;
+        const all = (look.entries || 0) + (look.left_over || 0);
+        const say = () => { counts.textContent = `Clearing... ${gone.toLocaleString("en-GB")} of ${plural(all, "change")} removed. Please keep this page open.`; };
+        say();
+        let r = null, ok = false;
+        for (;;) {
+          started = true;
+          try { r = await A.clear(id, upTo); } catch (e) { r = e; }
+          if (!r || r instanceof Error || r.error) { if (!r || !r.error) unsure = true; break; }
+          const first = !begun; begun = true; gone += r.removed || 0; say();
+          if (!r.more) { ok = true; break; }
+          if (!r.removed && !first) break;                   // it says there is more and removed nothing: don't go round for ever
+        }
+        busy = false; ghost.disabled = false;
+        if (ok) return true;
+        if (r && r.error && !begun && !unsure) {                         // refused before anything was cleared: the numbers may be old, so count again
+          started = false; keep.disabled = false; await count();
+          msg.textContent = r.error === "bad" ? "The history changed meanwhile, so nothing was cleared. Look at the numbers again." : "Nothing was cleared. " + sayErr(r);
+          return false;
+        }
+        ghost.textContent = "Close";
+        counts.textContent = begun ? `It stopped half way: ${gone.toLocaleString("en-GB")} of ${plural(all, "change")} removed.` : "It is not certain whether the clearing began.";
+        msg.textContent = (r && r.error ? sayErr(r) : "No answer just now.") + " Press Finish clearing to go on. If you close this, you can finish it later from the same button.";
+        ready("Finish clearing", true);
+        return false;
+      }
+      const v = await modal("Clear old history", h("div", { class: "ss-new" }, h("label", { class: "ss-lab" }, "Keep", keep), counts, warn, msg),
+        [["Cancel", null, "ss-ghost"], ["Clear it for good", "go", "ss-danger"]],
+        { sticky: true, busy: () => busy, check: run, onOpen: (card) => { [ghost, red] = card.querySelectorAll(".ss-mrow .ss-btn"); count(); } });
+      if (!started || !view.isConnected) return;
+      // an undo from before the clearing could name a row that is gone now
+      st.undo = []; st.redo = [];
+      const what = v === "go" ? "Old history cleared" : "Clearing stopped half way";
+      try { await load(); frame(); rebuild(); setStatus(v === "go" ? "saved" : "error", v === "go" ? what : what + ". Press Clear old history to finish it."); }
+      catch (x) { setStatus("error", what + ". The sheet didn't read again: press Refresh."); }
+      showHistory(null);
     }
     async function showHistory(row) {
       if (!team) return;
@@ -1549,7 +1632,8 @@
       const list = h("div", { class: "ss-hlist" }, h("p", { class: "ss-hint", text: "Loading..." }));
       const headEl = h("div", { class: "ss-dhead" }, h("b", { text: row ? "History of " + (shown(st.cols[0], row.data[st.cols[0].id]) || "this row") : "History of this sheet" }),
         h("button", { class: "ss-round ss-sm", type: "button", "aria-label": "Close history", onclick: () => { drawer.hidden = true; grid.focus(); } }, icon("x")));
-      drawer.replaceChildren(headEl, h("p", { class: "ss-hint", text: "Every change, newest first. Putting something back is itself kept here, so it can be undone too." }), list);
+      drawer.replaceChildren(headEl, h("p", { class: "ss-hint", text: "Every change, newest first. Putting something back is itself kept here, so it can be undone too." }),
+        !row && isOwner() ? h("div", {}, h("button", { class: "ss-btn ss-ghost ss-sm", type: "button", onclick: () => clearOld() }, "Clear old history")) : "", list);
       let before = null, entries = [];
       const more = h("button", { class: "ss-btn ss-ghost ss-sm", type: "button", onclick: () => page() }, "Older changes");
       async function page() {
@@ -1565,7 +1649,7 @@
         groups.forEach((g) => {
           const first = g.items[g.items.length - 1], e0 = g.items[0];
           const shared = (perMin.get(minute(e0.at)) || new Set()).size > 1;
-          const canWhole = !row && g.items.some((e) => !["shown", "hidden", "edit_on", "edit_off", "sheet_create", "put_back"].includes(e.what));
+          const canWhole = !row && g.items.some((e) => !["shown", "hidden", "edit_on", "edit_off", "sheet_create", "put_back", "cleared"].includes(e.what));
           const rowLink = (e) => !e.row ? null : e.what === "row_add" ? "Remove this row again" : e.what === "row_delete" ? "Bring this row back" : ["cell", "row_move"].includes(e.what) ? "Put this row back as it was before" : null;
           const items = g.items.slice(0, 12).map((e) => { const l = rowLink(e); return h("li", {}, h("span", { text: sayEntry(e) }),
             l ? h("button", { class: "ss-link", type: "button", onclick: () => putBackRow(e) }, l) : null); });
@@ -1574,8 +1658,12 @@
           list.append(h("section", { class: "ss-hg" }, h("p", { class: "ss-hwhen", text: shared ? whenS(e0.at) : when(e0.at) }), h("ul", {}, items),
             canWhole ? h("div", { class: "ss-hwhole" }, h("button", { class: "ss-btn ss-ghost ss-sm", type: "button", onclick: () => putBackWhole(first) }, icon("clock"), "Whole sheet: back to just before this change")) : null));
         });
-        if (!entries.length) list.append(h("p", { class: "ss-hint", text: "No changes yet." }));
+        if (!entries.length) list.append(h("p", { class: "ss-hint", text: r.cleared_at ? "No changes since the old history was cleared." : "No changes yet." }));
         if (r.more) { before = entries[entries.length - 1].id; list.append(more); }
+        else if (r.cleared_at) {                             // setup_51: where the history now begins (cleared_at is the last cleared change's own time)
+          const c = entries.find((e) => e.what === "cleared");
+          list.append(h("p", { class: "ss-hint ss-hend", text: c ? `Older history was cleared on ${whenY(c.at)}: everything up to ${whenY(r.cleared_at)}.` : `Older history, up to ${whenY(r.cleared_at)}, was cleared.` }));
+        }
       }
       await page();
     }
