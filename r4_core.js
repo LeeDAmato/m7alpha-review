@@ -1020,7 +1020,8 @@
     const go = goesOut(p) || (lib.scheduled_for ? dayLong(lib.scheduled_for) + (timeOf(lib.scheduled_for) ? ", " + timeOf(lib.scheduled_for) : "") : "");
     const out = (lead) => E("p", {}, lead, go && p.status !== "published" ? E("span", {}, " It goes out ", E("b", { text: go + "." })) : "");
     switch (p.status) {
-      case "approve": return [out(`${who} approved this${when ? " on " + when : ""}.`), "ok"];
+      // [4 Dec 2026, Lee] no answer of theirs on record: M7Alpha may have approved it without asking them, so never "You"
+      case "approve": if (!st || !st.by) return [out("This is approved."), "ok"]; return [out(`${who} approved this${when ? " on " + when : ""}.`), "ok"];
       case "choose": { let pick = ""; try { pick = st && st.choice ? picksText(it, st.choice) : ""; } catch (e) {} return [out(`${who} picked ${pick || "one"}${when ? " on " + when : ""}.`), "ok"]; }
       case "scheduled": return [E("p", {}, "It's scheduled to go out ", E("b", { text: (go || "soon") + "." })), "sch"];
       case "published": return [E("p", {}, "It went out", p.date || lib.published_at ? E("span", {}, " on ", E("b", { text: dayLong(lib.published_at || p.date) + "." })) : "."), "ok"];
@@ -1035,7 +1036,7 @@
       out.push({ at: f.created_at, who: f.reviewer || "Someone", what, text: String(f.comment || "").trim() });
     });
     const sent = (it && it.created_at) || (p.lib && (p.lib.created_at || p.lib.sent_at));
-    if (sent) out.push({ at: sent, who: "M7Alpha", what: "sent it for review", text: "" });
+    if (sent) out.push({ at: sent, who: "M7Alpha", what: out.length || p.waiting || p.status === "change" ? "sent it for review" : "added it", text: "" });
     out.sort((a, b) => String(b.at || "").localeCompare(String(a.at || "")));
     return out;
   }
@@ -1045,7 +1046,7 @@
     C.sideP = p;
     const it = p.it, st = STC[p.status] || STC.done;
     let stText = st[0];
-    try { const s = it ? statusOf(it) : null; if (p.status === "approve" && (!s || !s.by || s.by === S.me)) stText = "Approved by you"; } catch (e) {}
+    try { const s = it ? statusOf(it) : null; if (p.status === "approve" && s && s.by && s.by === S.me) stText = "Approved by you"; } catch (e) {}
     const [line, tone] = sideLine(p);
     const shape = p.panel ? "doc" : shapeOf(p);
     // [1 Dec 2026] an answered email shows as an email too (inbox line, switch, the whole email; its pins read only; Previous /
