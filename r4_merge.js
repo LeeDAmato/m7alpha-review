@@ -226,28 +226,33 @@
       return st.sideP || (st.id ? R4D.piece(st.id) : null);
     } catch (e) { return null; }
   }
-  function addDownload(aside) {
-    if (!aside || !on()) return;
-    const p = sidePiece(); const old = aside.querySelector(".r4m-dl");
-    if (old && p && old.dataset.id === p.id) return;
-    if (old) old.remove();
-    if (!p || isDoc(p) || !DL_OK.has(p.status)) return;
+  // [7 Dec 2026] the button itself, for the side panel and for the one card (r4_core.js asks for it: R4M.dlBox)
+  function dlBox(p) {
+    if (!p || !on() || isDoc(p) || !DL_OK.has(p.status)) return null;
     const files = (p.media || []).filter((m) => m && m.path && m.type !== "text");
-    if (!files.length) return;
-    const body = aside.querySelector(".r4c-sbody"); if (!body) return;
+    if (!files.length) return null;
     let box;
     if (files.length === 1) {
       const m = files[0], a = dlLink(p, m, "", false, m.type === "video" ? "Download the video" : "Download the picture", "r4m-dl1");
-      if (!a) return;
+      if (!a) return null;
       box = h("div", { class: "r4m-dl", "data-id": p.id }, a);
     } else {
       // the file's name keeps the label's sort mark ("... 1 Slide 1.png"), so the files line up in order in a folder
       const links = files.map((m, k) => { const lab = fileLabel(p, m, k, files), raw = String(m.label || "").trim() || (k + 1) + " " + lab;
         return dlLink(p, m, p.choice ? lab : raw, true, lab); }).filter(Boolean);
-      if (!links.length) return;
+      if (!links.length) return null;
       box = h("section", { class: "r4c-box r4m-dl", "data-id": p.id, "aria-label": "Download" }, h("h3", { text: "Download" }),
         h("p", { class: "r4c-small r4m-dlh", text: `${files.length} files. Each one downloads on its own.` }), h("div", { class: "r4m-dlrow" }, ...links));
     }
+    return box;
+  }
+  function addDownload(aside) {
+    if (!aside || !on()) return;
+    const p = sidePiece(); const old = aside.querySelector(".r4m-dl");
+    if (old && p && old.dataset.id === p.id) return;
+    if (old) old.remove();
+    const box = dlBox(p); if (!box) return;
+    const body = aside.querySelector(".r4c-sbody"); if (!body) return;
     const after = body.querySelector(":scope > .r4c-sgrid") || body.querySelector(":scope > .r4c-wash");
     if (after) after.after(box); else body.prepend(box);
   }
@@ -266,7 +271,7 @@
 
   // ---------- start-up ----------
   window.R4MERGE = true;
-  window.R4M = { state: MS, apply: applyNow, fileName };          // for checks
+  window.R4M = { state: MS, apply: applyNow, fileName, dlBox };          // for checks
   function start() {
     try {
       if (!on()) return;

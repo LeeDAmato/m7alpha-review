@@ -73,11 +73,23 @@
   const C = { root: null, card: null, mode: null, id: null, run: null, slide: 0, view: 0, scope: null, picks: {}, flash: null, lit: false,
     end: false, prevFocus: null, pushed: false, ignorePop: false, busy: false, ro: null, watch: 0, refs: {}, docDraft: null, sideP: null };
 
-  function pieceOf(id) {
-    let p = null; try { p = R4D.piece(id); } catch (e) {}
-    if (p && C.run) C.run.cache.set(id, p);
-    return p || (C.run && C.run.cache.get(id)) || (C.sideP && C.sideP.id === id ? C.sideP : null);
+  // [7 Dec 2026, Lee: "can we 'remove' the distinct 'approved' review window? so we just use the 'waiting for approval' review
+  // window in both cases?"] A piece that is not waiting reaches this page from the library only (get_library), without the
+  // card's own data. It gets a stand-in built from the library's fields, so the one card can draw it and take a comment.
+  function softIt(p) {
+    const l = p.lib || {};
+    return { id: p.id, version: l.version, title: l.title || p.title, caption: l.caption || "", media: l.media || p.media || [], group: l.group || "", kind: l.kind || p.kind,
+      promo: l.promo || "", platforms: l.platforms || [], campaign: l.campaign || "", post_date: l.post_date || null, post_time: l.post_time || null,
+      feedback: Array.isArray(l.feedback) ? l.feedback.slice() : [], created_at: l.created_at || null, soft: true };
   }
+  const soften = (p) => { if (p && !p.it && p.lib && !p.panel) { p.it = softIt(p); p.soft = true; } return p; };
+  function pieceOf(id) {
+    let p = null; try { p = soften(R4D.piece(id)); } catch (e) {}
+    if (p && C.run) C.run.cache.set(id, p);
+    return p || soften((C.run && C.run.cache.get(id)) || (C.sideP && C.sideP.id === id ? C.sideP : null));
+  }
+  // may the client still write on it: a waiting piece as always; any other while the database says so (never once published)
+  const canNote = (p) => !!p && !p.panel && (!!p.waiting || !!(p.it && p.lib && p.lib.can_note === true && p.status !== "published" && p.status !== "dropped"));
   const cur = () => (C.id ? pieceOf(C.id) : null);
   function makeRun(rowKey, p) {
     // [1 Dec 2026] an email in a series: Previous / Next go along the series, in order ("2 of 3 · Welcome emails")
@@ -224,7 +236,8 @@
     const p = pieceOf(id);
     if (!p) { try { showToast("This piece isn't here any more."); hideToastLater(3500); } catch (e) {} if (urlParams().get("open") === id) urlClear(); return false; }
     const fresh = !C.root;
-    if (!p.waiting && !(C.run && C.run.answers.has(id))) {
+    // [7 Dec 2026, Lee] one window for every piece of content, waiting or not; only an answered document keeps the side panel
+    if (p.panel && !p.waiting && !(C.run && C.run.answers.has(id))) {
       ensureRoot("side"); C.id = id; C.sideP = p; C.run = null; C.end = false; C.flash = null; C.refs = {}; C.slide = pickedAt(p); drawSide();
     } else {
       const rowKey = opts.rowKey || (() => { try { return R4D.rowOf(id); } catch (e) { return null; } })();
@@ -281,7 +294,8 @@
   }
   function head(p, shape) {
     const st = STC[p.status] || STC.wait;
-    let stChip = chip(st[0], st[1]);
+    // [7 Dec 2026, Lee: "It has no such label"] content carries no "Approved" or "Picked" label; Scheduled and Published stay
+    let stChip = shape !== "doc" && (p.status === "approve" || p.status === "choose") ? null : chip(st[0], st[1]);
     if (shape === "doc" && p.panel && p.panel.c.answer_by && p.waiting) stChip = chip("Answer by " + dayShort(p.panel.c.answer_by), "wait");
     const left = E("div", { class: "r4c-hl" }, E("div", { class: "r4c-chips" }, chip(typeLabel(p, shape), "type"), stChip),
       E("h2", { class: "r4c-title", id: "r4c-title", text: cleanTitle(p.title) }));
@@ -344,7 +358,7 @@
     const art = E("div", { class: "r4c-art" }); C.refs.art = art;
     drawArt(p, shape);
     // the comment box sits right under the answer (Ask for changes needs it), then the details and the caption
-    const col = E("div", { class: "r4c-col" }, answerBox(p, shape), captionBox(p), commentsBox(p, shape), pinsBox(p), detailsBox(p));
+    const col = E("div", { class: "r4c-col" }, answerBox(p, shape), captionBox(p), commentsBox(p, shape), pinsBox(p), detailsBox(p), dlBox(p));
     return E("div", { class: "r4c-body" }, flashLine(), E("div", { class: "r4c-split" }, art, col));
   }
   // ---------- pins on the artwork, Figma style (Lee, 26 Nov 2026; r4_pin.js draws them) ----------
@@ -361,13 +375,14 @@
   function pinHint() { const h = E("p", { class: "r4pin-hint", text: "Click the spot you want to comment on. Press Esc to stop." }); h.hidden = !(window.R4PIN && R4PIN.on()); return h; }
   function pinsOn(p, box, media, start) {
     if (!window.R4PIN || !media) return;
-    const can = !!(p.it && p.waiting);
+    const can = !!(p.it && canNote(p));
     R4PIN.attach(box, { pins: pinsOf(p, media), start: start || 0, placeholder: "Write your comment on this spot", onPost: can ? (x, y, t) => pinSave(p, media, x, y, t) : null });
   }
   function pinsBox(p) {
     const it = p.it; if (!it || !window.R4PIN || !(p.media || []).some((m) => m.type === "image")) return null;
     const list = shownMedia(p).flatMap((m) => pinsOf(p, m));
-    const tog = E("button", { type: "button", class: "r4c-btn r4c-sm r4pin-tog", "data-r4pin-toggle": "1", "data-r4pin-label": "Pin a comment", "aria-pressed": String(R4PIN.on()), disabled: !p.waiting,
+    if (!list.length && !canNote(p)) return null;          // [7 Dec 2026] closed for notes (published) with no pins on it: no empty box
+    const tog = E("button", { type: "button", class: "r4c-btn r4c-sm r4pin-tog", "data-r4pin-toggle": "1", "data-r4pin-label": "Pin a comment", "aria-pressed": String(R4PIN.on()), disabled: !canNote(p),
       title: "Pin a comment on the artwork (C)", onclick: () => R4PIN.toggle() }, ic(PIN_SVG), E("span", { class: "r4pin-tl", text: R4PIN.on() ? "Done pinning" : "Pin a comment" }));
     return E("section", { class: "r4c-box r4pin-listbox", "aria-label": "Pins on the artwork" }, E("h3", { text: list.length ? `Pins on the artwork (${list.length})` : "Pins on the artwork" }),
       list.length ? E("ol", { class: "r4pin-list" }, ...list.map((q, k) => E("li", {}, E("button", { type: "button", class: "r4pin-li", onclick: () => R4PIN.highlight(k + 1) },
@@ -448,7 +463,8 @@
   // ---------- the right column ----------
   function answerBox(p, shape) {
     const it = p.it, rec = C.run && C.run.answers.get(p.id);
-    if (rec || !p.waiting) return answeredBox(p, rec);
+    if (rec) return answeredBox(p, rec);
+    if (!p.waiting) return laterBox(p);
     const lead = shape === "two" ? "One advert, shown in its two sizes. Approve it as it is, or say what should change." : shape === "article" ? "Approve it as it is, or say what should change. A different wording can go in a comment." : "Approve it as it is, or say what should change.";
     const from = it && (it.ask || it.note) ? E("p", { class: "r4c-from" }, E("b", { text: "From M7Alpha: " }), String(it.ask || it.note)) : null;
     return E("section", { class: "r4c-box r4c-answer", "aria-label": "Your answer" },
@@ -456,6 +472,39 @@
       E("div", { class: "r4c-row" },
         E("button", { type: "button", class: "r4c-btn r4c-main", disabled: !it, onclick: (e) => answer(p, "approve", e.currentTarget) }, "Approve"),
         E("button", { type: "button", class: "r4c-btn", disabled: !it, onclick: (e) => answer(p, "change", e.currentTarget) }, "Ask for changes")),
+      E("p", { class: "r4c-status", role: "status", "aria-live": "polite" }));
+  }
+  // ---------- a piece that is not waiting for an answer (Lee, 7 Dec 2026) ----------
+  // "the content doesnt have a 'needs your approval' or 'approved' label" and "Unless you request a change, this item will be
+  // published on [publishing date]." One line says when it goes out; while it is not published a change can still be asked
+  // (the database decides: get_library's can_note). "if published, then client cannot send a comment".
+  const dlBox = (p) => { try { return !p.waiting && window.R4M && typeof R4M.dlBox === "function" ? R4M.dlBox(p) : null; } catch (e) { return null; } };
+  const todayIso = () => { const d = new Date(), z = (n) => String(n).padStart(2, "0"); return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}`; };
+  function outDay(p) {          // the day it goes out, in words; "" when there is none or it has passed
+    const sch = p.lib && p.lib.scheduled_for;
+    if (sch) return dayLong(sch) + (timeOf(sch) ? ", " + timeOf(sch) : "");
+    return p.date && String(p.date).slice(0, 10) >= todayIso() ? goesOut(p) : "";
+  }
+  function laterLine(p, open) {
+    const lib = p.lib || {}, day = outDay(p), B = (t) => E("b", { text: t });
+    const notes = ((p.it && p.it.feedback) || lib.feedback || []).filter((x) => x && !x.withdrawn && !x.internal);
+    const last = (kinds) => notes.filter((x) => kinds.includes(x.decision)).pop();
+    const who = (x) => (x && x.reviewer && x.reviewer !== S.me ? x.reviewer : "You");
+    if (p.status === "published") { const d = lib.published_at || p.date; return ["pub", ["This was published", d ? " on " : "", d ? B(dayLong(d)) : null, "."]]; }
+    if (p.status === "change") return ["chg", [B(`${who(last(["change", "comment"]))} asked for a change.`), " We're working on it."]];
+    const ap = last(["approve", "choose"]), pre = ap ? `${who(ap)} ${ap.decision === "choose" ? "picked one" : "approved this"}. ` : "";
+    if (open) return ["open", [pre, "Unless you request a change, this item will be published ", day ? "on " : "as it is", day ? B(day) : null, "."]];
+    return ["closed", day ? [pre, "This item will be published on ", B(day), "."] : [pre || "Nothing is waiting for you on this one."]];
+  }
+  function laterBox(p, o) {
+    o = o || {};
+    const open = canNote(p) && !o.closed, [kind, kids] = laterLine(p, open);
+    if (!open || kind === "pub") return E("section", { class: "r4c-box r4c-answer r4c-done" }, E("p", { class: "r4c-lead" }, kind === "closed" ? null : ic(SVG.check, "r4c-tick"), E("span", {}, ...kids)),
+      E("p", { class: "r4c-status", role: "status", "aria-live": "polite" }));
+    // the line is a "From M7Alpha" line, so the phone layout shows it under the title (marked as tidied, so it keeps its words)
+    return E("section", { class: "r4c-box r4c-answer r4c-later", "aria-label": "Ask for a change" },
+      E("p", { class: "r4c-from r4c-laterline r4p-asknote", "data-r4pask": "1" }, ...kids),
+      E("div", { class: "r4c-row" }, E("button", { type: "button", class: "r4c-btn", onclick: (e) => answer(p, "change", e.currentTarget) }, kind === "chg" ? "Request another change" : "Request a change")),
       E("p", { class: "r4c-status", role: "status", "aria-live": "polite" }));
   }
   function answeredBox(p, rec) {
@@ -548,6 +597,8 @@
   }
   function commentsBox(p, shape) {
     const it = p.it; if (!it) return null;
+    // [7 Dec 2026] not waiting and closed for notes (published, or the database says no): the notes already on it, no box
+    if (!p.waiting && !canNote(p) && !(C.run && C.run.answers.has(p.id))) { const ns = notesOf(p); return ns ? E("section", { class: "r4c-box r4c-comments", "aria-label": "Comments" }, E("h3", { text: "Comments" }), ns) : null; }
     const opts = scopeOpts(p, shape);
     const sw = opts ? E("div", { class: "r4c-seg", role: "group", "aria-label": "What your comment is about" },
       opts.map(([k, t]) => E("button", { type: "button", class: "r4c-segb", "data-scope": k, "aria-pressed": String(C.scope === k), onclick: () => { C.scope = k; syncComments(p); C.refs.ta && C.refs.ta.focus(); } }, t))) : null;
@@ -555,7 +606,7 @@
     ta.value = draftText(p);
     const send = E("button", { type: "button", class: "r4c-btn r4c-sm r4c-main", onclick: (e) => answer(p, "comment", e.currentTarget) }, "Send");
     const noted = E("p", { class: "r4c-noted", text: notedLine(p) });
-    const upd = () => { send.disabled = !hasNote(p) || !p.waiting || !!(C.run && C.run.answers.has(p.id)); noted.textContent = notedLine(p); };
+    const upd = () => { send.disabled = !hasNote(p) || !canNote(p) || !!(C.run && C.run.answers.has(p.id)); noted.textContent = notedLine(p); };
     ta.addEventListener("input", () => { saveDraftText(p, ta.value); ta.classList.remove("r4c-need"); upd(); });
     Object.assign(C.refs, { ta, sw, noted, send, upd });
     upd();
@@ -573,7 +624,7 @@
     if (p.panel) return docAnswer(p, decision, btn);
     const it = p.it; if (!it) return;
     if ((decision === "change" || decision === "comment") && !hasNote(p)) {
-      say("Please write what should change in the comment box first, then press " + (decision === "change" ? "Ask for changes" : "Send") + " again.", "err");
+      say("Please write what should change in the comment box first, then press " + (decision === "change" ? (p.waiting ? "Ask for changes" : "Request a change") : "Send") + " again.", "err");
       if (C.refs.ta) { C.refs.ta.classList.add("r4c-need"); C.refs.ta.focus(); }
       return;
     }
@@ -632,6 +683,9 @@
   function afterAnswer(p, decision, noteId) {
     const r = C.run;
     if (r) r.answers.set(p.id, { decision, noteId, title: cleanTitle(p.title) });
+    // [7 Dec 2026] a change asked on a piece that was not waiting: the card stays on it (there is no list to work through)
+    if (p.waiting === false) { C.flash = null; C.end = false; draw();
+      refreshAll().then(() => { if (C.root && C.mode === "card" && C.id === p.id && !C.end && !(C.refs.ta && C.refs.ta.value.trim())) draw(); }); return; }
     const nx = nextWaiting(p.id);
     if (nx) {
       const i = r.ids.indexOf(nx);
@@ -673,7 +727,7 @@
       C.busy = false; S.sending = false;
       C.flash = null; C.lit = false; C.end = false;
       await refreshAll();
-      if (C.root && C.mode === "card") { goTo(id); say("Taken back. It is waiting for your answer again.", "ok"); }
+      if (C.root && C.mode === "card") { goTo(id); const q = cur(); say(q && q.waiting === false ? "Taken back." : "Taken back. It is waiting for your answer again.", "ok"); }
     } catch (e) { C.busy = false; S.sending = false; say("That didn't undo. Please check your connection and try again.", "err"); }
   }
 
@@ -683,7 +737,7 @@
   async function quick(id, decision, o) {
     o = o || {};
     const p = pieceOf(id), it = p && p.it;
-    if (!it || p.panel) return { ok: false, msg: "Please open it to answer." };
+    if (!it || p.panel || (p.soft && !canNote(p))) return { ok: false, msg: "Please open it to answer." };
     if (String(it.id).startsWith("demo-")) return { ok: false, msg: "This is a sample, so nothing is sent." };
     if (typeof TEAM !== "undefined" && TEAM.on) return { ok: false, msg: TEAM.client ? "This is the client view, so nothing is sent from here." : "This is the M7Alpha view, so nothing is sent from here." };
     if (S.sending || C.busy) return { ok: false, msg: "One moment: something is still sending." };
@@ -750,7 +804,7 @@
   }
   function bodyArticle(p) {
     const left = paperOf(p);
-    const col = E("div", { class: "r4c-col" }, answerBox(p, "article"), commentsBox(p, "article"), detailsBox(p));
+    const col = E("div", { class: "r4c-col" }, answerBox(p, "article"), commentsBox(p, "article"), detailsBox(p), dlBox(p));
     return E("div", { class: "r4c-body" }, flashLine(), E("div", { class: "r4c-split" }, left, col));
   }
 
@@ -786,7 +840,7 @@
     ta.addEventListener("input", () => { const d = getDraft(it); d.comment = ta.value; d.sizeAt = null; putDraft(it, d); });
     C.refs.ta = ta;
     const send = E("button", { type: "button", class: "r4c-btn r4c-main", disabled: answered, onclick: (e) => answer(p, "choose", e.currentTarget) }, "Send my answer");
-    const done = answered ? answeredBox(p, C.run && C.run.answers.get(p.id)) : null;
+    const rec0 = C.run && C.run.answers.get(p.id), done = answered ? (rec0 ? answeredBox(p, rec0) : laterBox(p, { closed: true })) : null;
     watchFit(stage, () => fitBoxes(stage, boxes.map((b) => b.box), boxes.map((b) => ratioFor(b.m)), 40, 30 + 58));
     return E("div", { class: "r4c-body r4c-pickbody" }, flashLine(), metaLine(p), q.question && !/^which one do you prefer\??$/i.test(q.question) ? E("p", { class: "r4c-pickq", text: q.question }) : null, hint,
       E("div", { class: "r4c-pickmain" }, prev, stage, next),
@@ -1140,5 +1194,6 @@
     tick();
   })();
 
-  window.R4C = { open, close, isOpen, quick, quickUndo, _state: C };
+  window.R4C = { open, close, isOpen, quick, quickUndo, _state: C, _piece: pieceOf, canNote,
+    paper: (it) => paperOf({ it: it || {} }) };          // [9 Dec 2026] the article page, for our card too (r4_tv.js)
 })();

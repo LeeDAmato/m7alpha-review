@@ -64,7 +64,10 @@
   const MANY = { Post: "posts", Advert: "adverts", Article: "articles", Story: "Stories", Carousel: "carousels", "Lead form": "lead forms", Video: "videos", Reel: "reels", "Photo set": "photo sets", "Pick one": "choices" };
   const countWords = (ps) => { const ts = [...new Set(ps.map((p) => p.choice ? p.kindLabel || "Post" : typeName(p)))]; const n = ps.length; return ts.length === 1 && MANY[ts[0]] ? `${n} ${n === 1 ? ts[0].toLowerCase().replace(/^story$/, "Story") : MANY[ts[0]]}` : plural(n, "piece", "pieces"); };
   const ST_CLS = { wait: "wait", change: "chg", approve: "pub", choose: "pub", scheduled: "sch", published: "pub", done: "plan" };
-  const stChip = (p, short) => h("span", { class: "r4p-chip r4p-c-" + (ST_CLS[p.status] || "plan"), text: short && p.status === "wait" ? "Waiting" : p.statusLabel || "Planned" });
+  // [7 Dec 2026, Lee: "It has no such label"] a piece with no label (approved, on the client's page) gets no chip at all.
+  // Our own view names its stages itself (r4_tv.js gives every piece a label), so it keeps its chips.
+  const noLabel = (p) => !p.statusLabel && (p.status === "approve" || p.status === "choose");
+  const stChip = (p, short) => noLabel(p) ? null : h("span", { class: "r4p-chip r4p-c-" + (ST_CLS[p.status] || "plan"), text: short && p.status === "wait" ? "Waiting" : p.statusLabel || "Planned" });
   const docLen = (p) => { const c = p.panel && p.panel.c, d = (c && c.data) || {}; const n = +(d.page_count || (Array.isArray(d.pages) ? d.pages.length : 0)); return n ? plural(n, "page", "pages") : ""; };
   const docBy = (p) => { const c = p.panel && p.panel.c; return (c && (c.answer_by || (c.data && c.data.answer_by))) || null; };
   const GRAD = ["#2b6c73,#163a40", "#4a5a78,#1e2638", "#7aa35a,#2d4a1e", "#b8574a,#5a2219", "#5d6b70,#262d30", "#a8742a,#5e3d0c"];
@@ -497,9 +500,9 @@
 
   // ---------- CONTENT ----------
   const CS = { filter: "all", wide: new Set(), showAbove: false, lastRow: null, task: null };
-  const FILTERS = [["all", "All stages"], ["wait", "Waiting for you"], ["approve", "Approved"], ["scheduled", "Scheduled"], ["published", "Published"]];
+  const FILTERS = [["all", "All stages"], ["wait", "Waiting for you"], ["approve", "Coming up"], ["scheduled", "Scheduled"], ["published", "Published"]];
   const passes = (p) => { const f = CS.filter; if (f === "all") return true; if (f.startsWith("ch:")) return (p.platforms || []).map(chKey).includes(f.slice(3));
-    if (f === "approve") return p.status === "approve" || p.status === "choose"; return p.status === f; };
+    if (f === "approve") return p.status === "approve" || p.status === "choose" || p.status === "scheduled"; return p.status === f; };      // [7 Dec 2026] "Coming up"
 
   // ---------- [1 Dec 2026] Content's five views: All, Posts, Adverts, Newsletters, Articles ----------
   // Lee's rules (1 Dec 2026), for the client's view here and our own team view (r4_tv.js uses these parts through R4P.vw):
@@ -611,7 +614,9 @@
   // of the email furthest behind
   const C_RANK = { wait: 0, change: 1, approve: 2, choose: 2, scheduled: 3, published: 4, done: 5 };
   const chainBehind = (c, rank) => c.emails.map((e) => e.p).reduce((a, p) => (a == null || rank(p) < rank(a) ? p : a), null);
-  const chainWords = (c, A) => { const n = c.emails.length, ok = c.emails.filter((e) => A.ok(e.p)).length; return `${n} ${n === 1 ? "email" : "emails"} · ${ok} of ${n} approved`; };
+  // [7 Dec 2026] a view may count in its own words (A.count): the client's view says how many wait for them, never "approved"
+  const chainWords = (c, A) => { const n = c.emails.length, ok = c.emails.filter((e) => A.ok(e.p)).length, head = `${n} ${n === 1 ? "email" : "emails"}`;
+    if (A.count) { const t = A.count(c); return t ? `${head} · ${t}` : head; } return `${head} · ${ok} of ${n} approved`; };
   // the Newsletters view: each series as one block, then "Single emails"
   function nlView(b, A, o) {
     o = o || {};
@@ -631,7 +636,7 @@
     b.chains.filter((c) => c.emails.some(on)).forEach((c) => {
       const n = c.emails.length, ok = c.emails.filter((e) => A.ok(e.p)).length, run = c.emails.map((e) => e.id);
       out.push(h("section", { class: "r4p-nlc", "data-chain": c.id, "aria-label": "Email series: " + c.name },
-        h("div", { class: "r4p-nlch" }, h("b", { text: c.name }), h("span", { class: "r4p-chip r4p-c-" + (ok === n ? "pub" : "plan"), text: `${ok} of ${n} approved` }),
+        h("div", { class: "r4p-nlch" }, h("b", { text: c.name }), A.count ? (A.count(c) ? h("span", { class: "r4p-chip r4p-c-wait", text: A.count(c) }) : null) : h("span", { class: "r4p-chip r4p-c-" + (ok === n ? "pub" : "plan"), text: `${ok} of ${n} approved` }),
           o.seriesAct ? o.seriesAct(c) : null),
         c.starts_when || c.stops_when ? h("div", { class: "r4p-nlwhen" }, c.starts_when ? h("p", {}, h("b", { text: "Starts when: " }), c.starts_when) : null,
           c.stops_when ? h("p", {}, h("b", { text: "Stops when: " }), c.stops_when) : null) : null,
@@ -778,6 +783,7 @@
   // the client's view
   const CA = {
     ok: (p) => ["approve", "choose", "scheduled", "published"].includes(p.status),
+    count: (c) => { const w = c.emails.filter((e) => e.p.status === "wait").length; return w ? `${w} waiting for you` : ""; },
     chip: (p) => stChip(p), label: (p) => p.statusLabel || "", thumb: (p) => p.thumb || thumbFor((p.media || [])[0]),
     on: (p) => passes(p), open: (p) => { hvClose(true); openPiece(p.id); },
   };
@@ -791,7 +797,7 @@
       nlFace(c.emails[0], CA, true, stChip(chainBehind(c, (p) => C_RANK[p.status] ?? 5))), h("span", { class: "r4p-meta r4p-nlm" }, h("b", { text: c.name }), " · " + words));
   }
   function tile(p, rowKey, single) {
-    const type = typeName(p), lab = `${type}: ${shortTitle(p.title) || type}. ${p.statusLabel}`;
+    const type = typeName(p), lab = `${type}: ${shortTitle(p.title) || type}${p.statusLabel ? ". " + p.statusLabel : ""}`;
     let pic, meta;
     if (p.email) {          // [1 Dec 2026] a single email: its inbox line over the top of its picture (as a chain's tile, without the edges behind)
       pic = nlFace(single || { p }, CA, false);
@@ -808,7 +814,7 @@
       pic = h("div", { class: "r4p-pick" }, ...p.media.slice(0, 2).map((m, k) => h("div", { class: "r4p-picko" }, art(p, 136, 170, { media: m, k: String(k) }),
         h("span", { class: "r4p-chip r4p-c-opt", text: "Option " + String.fromCharCode(65 + k) }),
         opts[k] && opts[k].label ? h("span", { class: "r4p-pickl", text: String(opts[k].label).replace(/^[A-Z]\s+/, "") }) : null)),
-        h("span", { class: "r4p-chip r4p-c-" + (ST_CLS[p.status] || "plan") + " r4p-tl", text: p.waiting ? "Pick one" : p.statusLabel }));
+        p.waiting || p.statusLabel ? h("span", { class: "r4p-chip r4p-c-" + (ST_CLS[p.status] || "plan") + " r4p-tl", text: p.waiting ? "Pick one" : p.statusLabel }) : null);
       meta = p.date ? dayLabel(p.date) : "";
     } else {
       const tall = isTall(p);
@@ -981,17 +987,23 @@
   const CAL = { y: null, m: null, mode: "month", wk: null };
   const DOT = { wait: "wait", change: "chg", approve: "pub", choose: "pub", published: "pub", scheduled: "sch", done: "plan" };
   function evBox(p, onpick) {
-    return h("button", { type: "button", class: "r4p-ev r4p-ev-" + (DOT[p.status] || "plan"), "data-id": p.id, "aria-label": `${shortTitle(p.title) || typeName(p)}, ${p.time || ""} ${p.statusLabel}`,
+    return h("button", { type: "button", class: "r4p-ev r4p-ev-" + (noLabel(p) ? "plan" : DOT[p.status] || "plan"), "data-id": p.id, "aria-label": `${shortTitle(p.title) || typeName(p)}, ${p.time || ""} ${p.statusLabel}`,
       title: [shortTitle(p.title) || typeName(p), p.time, p.statusLabel].filter(Boolean).join(" · "),
       onclick: (e) => { e.stopPropagation(); onpick(e.currentTarget); } },
       h("span", { class: "r4p-evr" }, channelIcons(p.platforms), p.time ? h("span", { class: "r4p-evt", text: p.time }) : null),
       h("b", { text: shortTitle(p.title) || typeName(p) }), stChip(p, true));
   }
+  // [9 Dec 2026, Lee: "by default, calendar shows content on the calendar, not tasks ... see only content, see only tasks,
+  // or see both"] the choice is kept in this browser; anything else reads as Content
+  const CALSHOW = "m7r-cal-show";
+  const calShow = () => { try { const v = localStorage.getItem(CALSHOW); return v === "tasks" || v === "both" ? v : "content"; } catch (e) { return "content"; } };
+  const calShowSet = (v) => { try { localStorage.setItem(CALSHOW, v); } catch (e) {} };
   function renderCalendar(root) {
+    const show = calShow(); root.dataset.show = show;
     const now = new Date();
     if (CAL.y == null) { CAL.y = now.getFullYear(); CAL.m = now.getMonth(); }
     if (!CAL.wk) CAL.wk = monday(now);
-    const all = R4D.pieces().filter((p) => !p.panel && p.date).sort((a, b) => String(a.time || "99").localeCompare(String(b.time || "99")));
+    const all = (show === "tasks" ? [] : R4D.pieces().filter((p) => !p.panel && p.date)).sort((a, b) => String(a.time || "99").localeCompare(String(b.time || "99")));
     const byDay = new Map(); all.forEach((p) => { const k = String(p.date).slice(0, 10); if (!byDay.has(k)) byDay.set(k, []); byDay.get(k).push(p); });
     const redraw = () => R4P.render("calendar", ROOT_EL, LAST.opts);
     const shift = (d) => { if (CAL.mode === "week") { CAL.wk = addDays(CAL.wk, 7 * d); const th = addDays(CAL.wk, 3); CAL.y = th.getFullYear(); CAL.m = th.getMonth(); }
@@ -1007,23 +1019,26 @@
       h("b", { class: "r4p-calmon", "aria-live": "polite", text: label }),
       h("button", { type: "button", class: "r4p-rnd", "aria-label": CAL.mode === "week" ? "Next week" : "Next month", onclick: () => shift(1) }, "›"),
       h("button", { type: "button", class: "r4p-btn r4p-sm", onclick: () => { const t = new Date(); CAL.y = t.getFullYear(); CAL.m = t.getMonth(); CAL.wk = monday(t); redraw(); } }, "Today"),
-      h("span", { class: "r4p-seg", role: "group", "aria-label": "View" }, seg("month", "Month"), seg("week", "Week")));
+      h("span", { class: "r4p-seg", role: "group", "aria-label": "View" }, seg("month", "Month"), seg("week", "Week")),
+      h("span", { class: "r4p-seg r4p-segshow", role: "group", "aria-label": "Show content, tasks or both" },
+        ...[["content", "Content"], ["tasks", "Tasks"], ["both", "Both"]].map(([k, l]) => h("button", { type: "button", class: "r4p-segb", "data-show": k, "aria-pressed": String(show === k),
+          onclick: () => { if (calShow() === k) return; calShowSet(k); redraw(); } }, l))));
     const chans = sortCh(all.flatMap((p) => p.platforms || []));
     const hasChg = all.some((p) => p.status === "change");
     const legend = h("div", { class: "r4p-legend" },
-      h("span", {}, h("i", { class: "r4p-dot r4p-dot-wait" }), "Waiting for you"), h("span", {}, h("i", { class: "r4p-dot r4p-dot-pub" }), "Approved or published"),
+      h("span", {}, h("i", { class: "r4p-dot r4p-dot-wait" }), "Waiting for you"), h("span", {}, h("i", { class: "r4p-dot r4p-dot-pub" }), "Published"),
       h("span", {}, h("i", { class: "r4p-dot r4p-dot-sch" }), "Scheduled"), hasChg ? h("span", {}, h("i", { class: "r4p-dot r4p-dot-chg" }), "Changes asked") : null,
-      all.some((p) => p.status === "done") ? h("span", {}, h("i", { class: "r4p-dot r4p-dot-plan" }), "Planned") : null,
+      all.some((p) => p.status === "done" || noLabel(p)) ? h("span", {}, h("i", { class: "r4p-dot r4p-dot-plan" }), "Planned") : null,
       h("span", { class: "r4p-sp" }), ...chans.map((c) => h("span", {}, channelIcon(c), chName(c))));
     root.append(h("div", { class: "r4p-top r4p-caltop" }, h("div", {}, h("h1", { class: "r4p-h1", text: "Calendar" }),
-      h("p", { class: "r4p-sub", text: nw("Everything planned, waiting for you, scheduled or published.") })), nav), legend);
+      h("p", { class: "r4p-sub", text: nw(show === "tasks" ? "Your tasks, on the day each one is due." : show === "both" ? "Content and tasks, day by day." : "Everything planned, waiting for you, scheduled or published.") })), nav), legend);
     const t0 = today();
     const hd = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
     if (CAL.mode === "week") {
       const cols = []; for (let i = 0; i < 7; i++) { const d = addDays(CAL.wk, i), k = iso(d), ps = byDay.get(k) || [];
         cols.push(h("div", { class: "r4p-wcol" + (k === t0 ? " r4p-today" : "") },
           h("div", { class: "r4p-wh" }, h("span", { text: hd[i] }), h("b", { text: String(d.getDate()) })),
-          ...ps.map((p) => evBox(p, (b) => pieceCard(p, b))), ps.length ? null : h("span", { class: "r4p-wnone", text: "Nothing planned" }))); }
+          ...ps.map((p) => evBox(p, (b) => pieceCard(p, b))), ps.length ? null : h("span", { class: "r4p-wnone", text: show === "tasks" ? "No tasks" : "Nothing planned" }))); }
       root.append(h("div", { class: "r4p-week" }, ...cols));
       return;
     }

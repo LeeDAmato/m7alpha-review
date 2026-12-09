@@ -198,3 +198,9 @@
   body.r4 .r4pp-md.r4pp-out { background: none; border-color: transparent; }
   body.r4 .r4pp-md.r4pp-out b { color: var(--r4p-lab); font-weight: 500; }
 }
+/* [9 Dec 2026] Calendar on a phone: Content | Tasks | Both, and a task in the day's list */
+body.r4 .r4pp-seg.r4pp-show { width: auto; margin: 10px 0 4px; }
+body.r4 i.r4pp-dt { background: none; border: 1.5px solid var(--r4p-ink2); box-sizing: border-box; }
+body.r4 .r4pp-ev.r4pp-tkrow { min-height: 64px; }
+body.r4 .r4pp-tkic { width: 52px; height: 44px; flex: none; border-radius: 8px; display: grid; place-items: center; background: var(--r4p-inner); color: var(--r4p-ink2); }
+body.r4 .r4pp-tkic svg { width: 24px; height: 24px; }

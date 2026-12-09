@@ -416,3 +416,9 @@ body.r4 .r4em-side .r4em-scroll { flex: none; overflow: visible; padding: 12px 8
   body.r4 .r4em-scroll { flex: none; overflow: visible; padding: 10px 0; background: none; }
   body.r4 .r4em-swb { height: 44px; padding: 0 22px; }
 }
+/* [9 Dec 2026] Calendar: Content | Tasks | Both. The tasks are drawn into the days by panel_tasks.js (.tk-calev);
+   Content hides them, Tasks hides the content's key. */
+body.r4 .r4p-segshow { margin-left: 10px; }
+body.r4 .r4p-calendar[data-show="content"] .tk-calev, body.r4 .r4p-calendar[data-show="content"] .tk-calkey { display: none !important; }
+body.r4 .r4p-calendar[data-show="tasks"] .r4p-legend > span:not(.tk-calkey) { display: none; }
+body.r4 .r4p-calendar:not([data-show="content"]) .r4p-wcol:has(.tk-calev) .r4p-wnone { display: none; }

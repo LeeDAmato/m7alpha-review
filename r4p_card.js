@@ -39,7 +39,7 @@
   const hide = (el, on) => { if (el && el.hidden !== !!on) el.hidden = !!on; };
   function curPiece() {
     const s = st(); if (!s || !s.id) return null;
-    let p = null; try { p = R4D.piece(s.id); } catch (e) {}
+    let p = null; try { p = window.R4C && R4C._piece ? R4C._piece(s.id) : R4D.piece(s.id); } catch (e) {}      // [7 Dec 2026] the card's own piece
     return p || (s.run && s.run.cache && s.run.cache.get(s.id)) || (s.sideP && s.sideP.id === s.id ? s.sideP : null);
   }
   const ratioOf = (m) => (m && m.width && m.height ? m.height / m.width : m && m.type === "video" ? 16 / 9 : 1.25);
