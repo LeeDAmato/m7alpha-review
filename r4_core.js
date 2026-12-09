@@ -308,6 +308,9 @@
   const closeBtn = () => E("button", { type: "button", class: "r4c-x", "aria-label": "Close", title: "Close", onclick: () => close() }, ic(SVG.close));
   function navGroup(p) {
     const r = C.run; if (!r || r.ids.length < 2) return null;
+    // [9 Dec 2026, second check] a change just asked on a piece that was not waiting: it has left this row ("Coming up"),
+    // so the old "3 of 9 · Coming up" counter would mislead; the card shows "Changes asked" instead
+    if (p.waiting === false && r.answers.has(p.id)) return null;
     const i = r.ids.indexOf(p.id);
     return E("nav", { class: "r4c-nav", "aria-label": "Pieces in " + r.title },
       E("button", { type: "button", class: "r4c-btn r4c-sm", disabled: i <= 0, onclick: () => step(-1), title: "Previous piece (up arrow)" }, "‹ Previous"),

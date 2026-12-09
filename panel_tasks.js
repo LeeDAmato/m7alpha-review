@@ -1815,7 +1815,8 @@
         withUs: open.filter((r) => !r.forClient).sort(byDue).map((r) => safe(r, team)),
         waitingOnClient: open.filter((r) => r.forClient).sort(byDue).map((r) => safe(r, team)),
       };
-    }, () => ({ late: [], soon: [], withUs: [], waitingOnClient: [] }));
+    // [9 Dec 2026, second check] a failed read says so (failed: true), so the Calendar does not claim nothing is due
+    }, () => ({ late: [], soon: [], withUs: [], waitingOnClient: [], failed: true }));
   }
   // The number on the menu: a client sees the open tasks waiting on them; our team view, the open tasks with us
   function menuCount(ctx) {
@@ -1926,7 +1927,12 @@
         const leg = root.querySelector(".r4p-legend");
         if (leg) leg.prepend(h("span", { class: "tk-calkey" }, h("span", { class: "tk-calt", html: TICK }), "Task"));
       }
-    }, () => {});
+    }, () => {
+      // [9 Dec 2026, second check] the tasks could not be read: say so in the key (hidden with the tasks when Content is chosen)
+      const root = calRoot(); if (!root || root.querySelector(".tk-calfail")) return;
+      const leg = root.querySelector(".r4p-legend");
+      if (leg) leg.prepend(ctx.h("span", { class: "tk-calkey tk-calfail", role: "status", text: "Tasks could not be read just now. Reload the page to try again." }));
+    });
   }
   let calT = null;
   function watchCalendar() {

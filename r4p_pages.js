@@ -177,21 +177,21 @@
   const CALSHOW = "m7r-cal-show";
   const calShow = () => { try { const v = localStorage.getItem(CALSHOW); return v === "tasks" || v === "both" ? v : "content"; } catch (e) { return "content"; } };
   const calShowSet = (v) => { try { localStorage.setItem(CALSHOW, v); } catch (e) {} };
-  const NONE = () => (calShow() === "tasks" ? "No tasks due" : "Nothing planned");
+  const NONE = () => (calShow() === "tasks" ? (CALP.tfail ? "No tasks to show" : "No tasks due") : "Nothing planned");
   const countWords = (ps) => { const t = ps.filter((p) => p._task).length, c = ps.length - t; return [c ? plural(c, "piece", "pieces") : null, t ? plural(t, "task", "tasks") : null].filter(Boolean).join(", "); };
   const TKIC = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="m8.4 12.3 2.4 2.4 4.8-5.2"/></svg>';
   // the open tasks with a date, read once per visit to the page through the Tasks code (the same list the Tasks page shows)
   function loadTasks() {
-    if (!window.M7Tasks || typeof M7Tasks.summary !== "function") { CALP.tasks = []; return; }
+    if (!window.M7Tasks || typeof M7Tasks.summary !== "function") { CALP.tasks = []; CALP.tfail = true; return; }
     CALP.tload = true;
     const t0 = iso(new Date());
     M7Tasks.summary().then((s) => {
       const m = new Map();
       [s.late, s.soon, s.withUs, s.waitingOnClient].forEach((l) => (l || []).forEach((t) => { if (t && t.id != null && t.due_on && !t.done) { const d = String(t.due_on).slice(0, 10);
         m.set(t.id, { _task: true, id: t.id, title: t.title || "Task", date: d, late: d < t0, internal: !!t.internal }); } }));
-      CALP.tasks = [...m.values()]; CALP.tload = false;
+      CALP.tasks = [...m.values()]; CALP.tload = false; CALP.tfail = !!(s && s.failed);
       if (CALP.el && CALP.el.querySelector(".r4pp-cal")) calAgain();
-    }, () => { CALP.tasks = []; CALP.tload = false; if (CALP.el && CALP.el.querySelector(".r4pp-cal")) calAgain(); });
+    }, () => { CALP.tasks = []; CALP.tload = false; CALP.tfail = true; if (CALP.el && CALP.el.querySelector(".r4pp-cal")) calAgain(); });
   }
   function taskRow(t) {
     return h("button", { type: "button", class: "r4p-card r4pp-ev r4pp-tkrow", "data-task": t.id, "aria-label": `Task: ${t.title}${t.late ? ", late" : ""}. Open it`,
@@ -236,6 +236,8 @@
       ...[["content", "Content"], ["tasks", "Tasks"], ["both", "Both"]].map(([k, l]) => h("button", { type: "button", "data-show": k, "aria-pressed": String(show === k),
         onclick: () => { if (calShow() === k) return; calShowSet(k); calAgain(); } }, l))));
     if (show !== "content" && CALP.tasks == null) root.append(h("p", { class: "r4pp-none r4pp-tkload", role: "status", text: "Reading the tasks…" }));
+    // [9 Dec 2026, second check] tasks that could not be read are not "no tasks": say so above the days
+    if (show !== "content" && CALP.tfail) root.append(h("p", { class: "r4pp-none r4pp-tkfail", role: "status", text: "Tasks could not be read just now. Reload the page to try again." }));
     const today = () => { const t = new Date(); CALP.wk = monday(t); CALP.y = t.getFullYear(); CALP.m = t.getMonth(); CALP.sel = iso(t); CALP.tapped = false; calAgain(); };
     const nav = (label, prevL, nextL, shift) => h("div", { class: "r4pp-nav" },
       h("button", { type: "button", class: "r4pp-rb", "aria-label": prevL, onclick: () => shift(-1), html: IC.l }),
