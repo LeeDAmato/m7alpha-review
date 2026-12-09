@@ -281,3 +281,16 @@ body.r4.r4c-on .r3msgbox { z-index: 89; }
   body.r4 .r4c-root.r4c-big > .r4c-side > :is(.r4c-art, .r4c-paperwrap) { min-height: 0; margin: 18px 8px 22px 24px; }
   body.r4 .r4c-root.r4c-big > .r4c-side > .r4c-sbody { padding: 18px 24px 22px 14px; gap: 10px; }
 }
+
+/* [9 Dec 2026] caption pencil on the client's card (Lee: edit button in the top right corner of the caption box) */
+body.r4 .r4c-caption { position: relative; }
+body.r4 .r4c-caption:has(.r4c-pen) > h3 { padding-right: 40px; }
+body.r4 .r4c-pen { position: absolute; top: 8px; right: 9px; width: 32px; height: 32px; padding: 0; display: grid; place-items: center; border: 1px solid var(--c-line); border-radius: 10px; background: var(--c-card, #fff); color: var(--c-ink); cursor: pointer; }
+body.r4 .r4c-pen:hover { border-color: var(--c-ink); background: var(--c-sel); }
+body.r4 .r4c-pen:focus-visible { outline: 2px solid var(--c-ink); outline-offset: 2px; }
+body.r4 .r4c-penic { display: grid; } body.r4 .r4c-penic svg { width: 17px; height: 17px; display: block; }
+body.r4 .r4c-capedit .r4c-capta { width: 100%; box-sizing: border-box; }
+body.r4 .r4c-caphint { margin: 8px 0 10px; font-size: 12.5px; line-height: 1.4; color: var(--c-ink2); }
+body.r4 .r4c-capsent { margin: 0 0 6px; font-size: 12.5px; font-weight: 600; color: var(--c-ink2); }
+body.r4 .r4c-dim { color: var(--c-ink2); }
+@media (pointer: coarse) { body.r4 .r4c-pen { width: 42px; height: 42px; top: 4px; right: 5px; } }

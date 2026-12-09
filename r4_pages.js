@@ -139,7 +139,10 @@
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && POP) { e.stopPropagation(); closePop(); } }, true);
   addEventListener("resize", closePop);
   document.addEventListener("scroll", (e) => { if (POP && !POP.contains(e.target)) closePop(); }, true);
-  function pieceCard(p, anchor) {
+  // [9 Dec 2026, Lee: "when one clicks on a content item (or task) in calendar, can't the full review window show up? ... the
+  // moderately larger card ... can be skipped"] a piece opens its full review window straight away (tasks already did)
+  function pieceCard(p, anchor) { openPiece(p.id, R4D.rowOf(p.id)); }
+  function pieceCardOld(p, anchor) {
     closePop();
     const rowKey = R4D.rowOf(p.id);
     const when = [p.date ? dayLabel(p.date) + (p.time ? ", " + p.time : "") : "", p.campaign].filter(Boolean).join(" · ");
@@ -991,8 +994,32 @@
       title: [shortTitle(p.title) || typeName(p), p.time, p.statusLabel].filter(Boolean).join(" · "),
       onclick: (e) => { e.stopPropagation(); onpick(e.currentTarget); } },
       h("span", { class: "r4p-evr" }, channelIcons(p.platforms), p.time ? h("span", { class: "r4p-evt", text: p.time }) : null),
-      h("b", { text: shortTitle(p.title) || typeName(p) }), stChip(p, true));
+      h("b", { text: shortTitle(p.title) || typeName(p) }), stChip(p, true), evPic(p));
   }
+  function evPic(p) {
+    let src = null; try { src = p.thumb || thumbFor(p.media && p.media[0]); } catch (e) {}
+    return src ? h("span", { class: "r4p-evpic", "aria-hidden": "true" }, h("img", { src, alt: "", loading: "lazy", decoding: "async", draggable: "false" })) : null;
+  }
+  // [9 Dec 2026, Lee: "enlarge the calendar window to take up the full space ... more space for details/previews"] the month
+  // fills the window down to its bottom edge; each day shows as many entries as fit (CAL.fit, measured), and when the days
+  // are tall enough every entry shows its picture too (CAL.pics). Measured after drawing; drawn once more only if it changed.
+  function calFit(grid, rows) {
+    if (!grid || !grid.isConnected) return;
+    const top = grid.getBoundingClientRect().top + (window.scrollY || 0), hd = grid.querySelector(".r4p-calhd");
+    const avail = Math.floor(innerHeight - top - 20);
+    grid.style.minHeight = Math.max(avail, 0) + "px";
+    const rowH = (Math.max(avail, grid.offsetHeight) - (hd ? hd.offsetHeight : 34)) / rows;
+    const ev = [...grid.querySelectorAll(".r4p-ev")].find((e) => !e.closest(".r4p-calpics")), evH = (ev ? ev.offsetHeight : 46) + 5;
+    const fit = Math.max(2, Math.floor((rowH - 34) / evH)), room = Math.round(rowH);
+    // a day shows the pictures of its entries when they all fit with their pictures (CAL.room: the height of a day)
+    if (fit !== CAL.fit || Math.abs(room - (CAL.room || 0)) > 8 || evH !== CAL.evH) {
+      if (CAL.fitTries > 2) return;                       // never loop: keep what is drawn
+      CAL.fit = fit; CAL.room = room; CAL.evH = evH; CAL.fitTries = (CAL.fitTries || 0) + 1;
+      R4P.render("calendar", ROOT_EL, LAST.opts);
+    } else CAL.fitTries = 0;
+  }
+  let calFitT = null;
+  addEventListener("resize", () => { clearTimeout(calFitT); calFitT = setTimeout(() => { const g = document.querySelector(".r4p-cal"); if (g) { CAL.fitTries = 0; calFit(g, g._rows || 6); } }, 150); });
   // [9 Dec 2026, Lee: "by default, calendar shows content on the calendar, not tasks ... see only content, see only tasks,
   // or see both"] the choice is kept in this browser; anything else reads as Content
   const CALSHOW = "m7r-cal-show";
@@ -1039,7 +1066,8 @@
         cols.push(h("div", { class: "r4p-wcol" + (k === t0 ? " r4p-today" : "") },
           h("div", { class: "r4p-wh" }, h("span", { text: hd[i] }), h("b", { text: String(d.getDate()) })),
           ...ps.map((p) => evBox(p, (b) => pieceCard(p, b))), ps.length ? null : h("span", { class: "r4p-wnone", text: show === "tasks" ? "No tasks" : "Nothing planned" }))); }
-      root.append(h("div", { class: "r4p-week" }, ...cols));
+      const wk = h("div", { class: "r4p-week r4p-calpics" }, ...cols); root.append(wk);
+      requestAnimationFrame(() => { if (wk.isConnected) wk.style.minHeight = Math.max(0, Math.floor(innerHeight - wk.getBoundingClientRect().top - (window.scrollY ? 0 : 0) - 20)) + "px"; });
       return;
     }
     const first = new Date(CAL.y, CAL.m, 1, 12), last = new Date(CAL.y, CAL.m + 1, 0, 12);
@@ -1047,14 +1075,18 @@
     const cells = [...hd.map((d) => h("div", { class: "r4p-calhd", text: d }))];
     for (let d = new Date(start); d <= end; d = addDays(d, 1)) {
       const k = iso(d), ps = byDay.get(k) || [], out = d.getMonth() !== CAL.m, isT = k === t0;
-      const shownPs = ps.length > 2 ? ps.slice(0, 1) : ps;
-      const cell = h("div", { class: "r4p-day" + (out ? " r4p-out" : "") + (isT ? " r4p-today" : "") },
+      const cap = CAL.fit || 2, shownPs = ps.length > cap ? ps.slice(0, cap - 1) : ps;
+      const pics = !!(CAL.room && CAL.evH) && shownPs.length > 0 && ps.length <= cap && 34 + shownPs.length * (CAL.evH + 68) <= CAL.room;
+      const cell = h("div", { class: "r4p-day" + (out ? " r4p-out" : "") + (isT ? " r4p-today" : "") + (pics ? " r4p-calpics" : "") },
         h("b", { class: "r4p-dn", text: String(d.getDate()) + (d.getDate() === 1 ? " " + MON[d.getMonth()] : "") }),
         ...shownPs.map((p) => evBox(p, (b) => pieceCard(p, b))));
-      if (ps.length > 2) { const mb = h("button", { type: "button", class: "r4p-more r4p-moreday", onclick: (e) => { e.stopPropagation(); dayCard(k, ps, mb); } }, `+${ps.length - 1} more`); cell.append(mb); }
+      if (ps.length > cap) { const mb = h("button", { type: "button", class: "r4p-more r4p-moreday", onclick: (e) => { e.stopPropagation(); dayCard(k, ps, mb); } }, `+${ps.length - shownPs.length} more`); cell.append(mb); }
       cells.push(cell);
     }
-    root.append(h("div", { class: "r4p-cal", style: `grid-template-rows:auto repeat(${Math.round((end - start) / 864e5 + 1) / 7},minmax(118px,auto))` }, ...cells));
+    const rows = Math.round((end - start) / 864e5 + 1) / 7;
+    const grid = h("div", { class: "r4p-cal", style: `grid-template-rows:auto repeat(${rows},minmax(max-content,1fr))` }, ...cells);
+    grid._rows = rows; root.append(grid);
+    requestAnimationFrame(() => calFit(grid, rows));
   }
 
   // ---------- render ----------

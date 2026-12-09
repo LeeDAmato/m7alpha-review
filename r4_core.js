@@ -41,6 +41,7 @@
   PLAT["e-mail"] = PLAT.email; PLAT.newsletter = PLAT.email;
   const EM = (p) => { try { return !!(window.R4EM && R4EM.is(p)); } catch (e) { return false; } };      // an email (r4_pages.js draws it)
   const E = (...a) => h(...a);
+  const PEN_SVG = '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 16.5l.8-3.6 8.9-8.9a1.6 1.6 0 0 1 2.3 0l.5.5a1.6 1.6 0 0 1 0 2.3l-8.9 8.9z"/><path d="m11.6 5.6 2.8 2.8"/></svg>';
   const ic = (svg, cls) => E("span", { class: cls || "r4c-ic", "aria-hidden": "true", html: svg });
   const dateOf = (iso) => { if (!iso) return null; const s = String(iso); const d = new Date(s.length <= 10 ? s + "T12:00:00" : s); return isNaN(d) ? null : d; };
   const dayLong = (iso) => { const t = dateOf(iso); if (!t) return ""; return [t.toLocaleDateString("en-GB", { weekday: "short" }), t.getDate(), t.toLocaleDateString("en-GB", { month: "short" })].join(" "); };
@@ -242,7 +243,7 @@
     } else {
       const rowKey = opts.rowKey || (() => { try { return R4D.rowOf(id); } catch (e) { return null; } })();
       if (!C.run || C.run.key !== rowKey || !C.run.ids.includes(id)) C.run = makeRun(rowKey, p);
-      ensureRoot("card"); C.id = id; resetPiece(); C.end = false; if (!opts.keepFlash) { C.flash = null; C.lit = false; }
+      ensureRoot("card"); C.id = id; resetPiece(); if (C.capEdit && C.capEdit.id !== id) C.capEdit = null; C.end = false; if (!opts.keepFlash) { C.flash = null; C.lit = false; }
       draw();
     }
     if (fresh) C.firstId = id;
@@ -537,13 +538,79 @@
     // [main session] an article's text is written with "## heading" and "[pic:..]" marks: show plain words in the box
     return String(t || "").replace(/^\s{0,3}#{1,6}\s+/gm, "").replace(/\[pic:[^\]]*\]/g, "").replace(/\*\*([^*]+)\*\*/g, "$1").replace(/\n{3,}/g, "\n\n").trim();
   }
+  // [9 Dec 2026, Lee: "I want clients ... to be able to edit captions by clicking on edit button on top right corner of caption
+  // field. when caption is edited, action should be logged/session should be notified" ... "ideally until it is published"]
+  // The pencil opens the words in place. Saving sends them as a change (decision "change", marks.text_edit = the new words),
+  // exactly as our team's pencil does (r4_tv.js capSave): it is stored with the reviewer's name and time, and the session is
+  // told and makes the new version (and updates Metricool if the piece is already scheduled). Open until published (canNote).
+  const capEditable = (p) => canNote(p) && !!(p.it) && !String(p.it.id || "").startsWith("demo-") && (typeof EMBED === "undefined" || !EMBED);
+  function capPenBtn(p, what) {
+    const t = "Edit the " + what;
+    return E("button", { type: "button", class: "r4c-pen", "data-act": "cap-edit", title: t, "aria-label": t, onclick: () => {
+      const box = C.card && C.card.querySelector(".r4c-caption"), hh = box ? box.offsetHeight : 0;
+      C.capEdit = { id: p.id, text: String((p.it && p.it.caption) || "").replace(/\s+$/, "") }; draw();
+      setTimeout(() => { const ta = C.card && C.card.querySelector(".r4c-capta"); if (!ta) return; ta.style.height = Math.min(Math.max(ta.scrollHeight + 4, hh - 120, 130), 460, Math.max(130, Math.round(innerHeight * 0.42))) + "px"; ta.focus({ preventScroll: true }); ta.setSelectionRange(0, 0); ta.scrollTop = 0; capInView(); }, 30);
+    } }, ic(PEN_SVG, "r4c-penic"));
+  }
+  // [9 Dec 2026, Astra's check: on a phone the redraw jumped to the top and left the editor and Save below the screen]
+  // scroll the card's own scrolling box (never the page) so the whole caption box shows, or at least its top
+  function capInView() {
+    setTimeout(() => {
+      const box = C.card && C.card.querySelector(".r4c-caption"); if (!box) return;
+      let sc = box.parentElement; while (sc && sc !== document.body) { const oy = getComputedStyle(sc).overflowY; if ((oy === "auto" || oy === "scroll") && sc.scrollHeight > sc.clientHeight + 1) break; sc = sc.parentElement; }
+      if (!sc || sc === document.body) return;
+      const b = box.getBoundingClientRect(), r = sc.getBoundingClientRect(), pad = 12;
+      if (b.top >= r.top + pad && b.bottom <= r.bottom - pad) return;
+      const down = b.height + 2 * pad <= r.height ? b.bottom - r.bottom + pad : b.top - r.top - pad;
+      sc.scrollTop += (b.top < r.top + pad) ? b.top - r.top - pad : down;
+    }, 0);
+  }
+  async function capSend(p, btn) {
+    const it = p.it, ed = C.capEdit; if (!it || !ed || ed.id !== p.id) return;
+    const v = ed.text.replace(/\s+$/, "");
+    if (v.trim() === String(it.caption || "").trim()) { C.capEdit = null; draw(); capInView(); return; }
+    if (!v.trim()) { say("Please write the caption you'd like, or press Cancel.", "err"); return; }
+    if (refuse()) return;
+    if (S.sending || C.busy) return;
+    let name = null; C.busy = true; try { name = await askName(false); } finally { C.busy = false; }
+    if (!name) return;
+    const media = (it.media || [])[Math.max(0, Math.min(C.slide || 0, (it.media || []).length - 1))] || { id: "text" };
+    const args = { p_code: S.code, p_passcode: S.pass, p_item_id: it.id, p_item_version: it.version, p_variant_id: media.id || "text", p_reviewer: name, p_decision: "change",
+      p_comment: "I edited the caption.", p_marks: { text_edit: v }, p_choice: null };
+    if (typeof EMBED === "undefined" || !EMBED) args.p_edit_key = editKey();
+    btn.disabled = true; btn.textContent = "Saving\u2026"; S.sending = true;
+    try {
+      const res = await rpc("submit_feedback", args);
+      S.sending = false;
+      if (!res || !res.ok) { btn.disabled = false; btn.textContent = "Save"; say(res && res.error === "stale" ? "This piece was just updated. Please have another look." : "That didn't save. Please try again.", "err"); return; }
+      const mine = { id: res.id || "local-" + Date.now(), reviewer: name, decision: "change", comment: args.p_comment, marks: args.p_marks, variant_id: args.p_variant_id, item_version: it.version, created_at: new Date().toISOString(), internal: false };
+      it.feedback = [...(it.feedback || []), mine];
+      C.capEdit = null; C.capSent = { id: p.id, text: v, version: it.version }; draw(); capInView();
+      say("Caption change sent. The team will update the post with your words.", "ok");
+      refreshAll().catch(() => {});
+    } catch (e) { S.sending = false; btn.disabled = false; btn.textContent = "Save"; say("That didn't save. Please check your connection and try again.", "err"); }
+  }
   function captionBox(p) {
-    const t = captionText(p); if (!t) return null;
-    // adverts are stored as "promotional" (and older ones "advert"/"ad"/"promo"); "both" runs as a post too (skill review, 26 Nov)
     const ad = p.kind === "advert" || /^(advert|ad|promo|promotional)$/i.test(String(p.promo || "").trim());
+    const what = ad ? "advert text" : "caption", can = capEditable(p) && shapeOf(p) !== "article" && shapeOf(p) !== "doc" && shapeOf(p) !== "pick";
+    if (can && C.capEdit && C.capEdit.id === p.id) {
+      const ta = E("textarea", { class: "r4c-ta r4c-capta", rows: "9", maxlength: "10000", "aria-label": ad ? "Advert text" : "Caption" }); ta.value = C.capEdit.text;
+      ta.addEventListener("input", () => { if (C.capEdit) C.capEdit.text = ta.value; });
+      ta.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); C.capEdit = null; draw(); capInView(); } });
+      const save = E("button", { type: "button", class: "r4c-btn r4c-sm r4c-main", "data-act": "cap-save", onclick: (e) => capSend(p, e.currentTarget) }, "Save");
+      return E("section", { class: "r4c-box r4c-caption r4c-capedit" }, E("h3", { text: "Edit the " + what }), ta,
+        E("p", { class: "r4c-caphint", text: "Saving sends your words to the team, who update the post with them." }),
+        E("div", { class: "r4c-row" }, save, E("button", { type: "button", class: "r4c-btn r4c-sm", "data-act": "cap-cancel", onclick: () => { C.capEdit = null; draw(); capInView(); } }, "Cancel")));
+    }
+    // [9 Dec 2026] once sent, the box shows the words they asked for, marked as sent, until the new version arrives
+    // [9 Dec 2026, Astra's check] a new version ends the 'sent' marker: the box shows the version's own words and the pencil again
+    if (C.capSent && C.capSent.id === p.id && p.it && C.capSent.version !== p.it.version) C.capSent = null;
+    const sent = C.capSent && C.capSent.id === p.id ? C.capSent.text : null;
+    const t = sent || captionText(p); if (!t) return can ? E("section", { class: "r4c-box r4c-caption" }, E("h3", { text: ad ? "Advert text" : "Caption" }), capPenBtn(p, what), E("p", { class: "r4c-captext r4c-dim", text: "No caption on this piece yet." })) : null;
     // a long caption shows its first lines, with "Read all", so the comment box stays in reach
     const txt = E("p", { class: "r4c-captext", text: t });
-    const box = E("section", { class: "r4c-box r4c-caption" }, E("h3", { text: ad ? "Advert text" : "Caption" }), txt);
+    const box = E("section", { class: "r4c-box r4c-caption" }, E("h3", { text: ad ? "Advert text" : "Caption" }), can && !sent ? capPenBtn(p, what) : null,
+      sent ? E("p", { class: "r4c-capsent", text: "Your change is with the team" }) : null, txt);
     const more = E("button", { type: "button", class: "r4c-more", hidden: true, "aria-expanded": "false", onclick: () => { const on = box.classList.toggle("open"); more.textContent = on ? "Show less" : "Read all"; more.setAttribute("aria-expanded", String(on)); } }, "Read all");
     box.append(more);
     requestAnimationFrame(() => { if (txt.scrollHeight > txt.clientHeight + 4) more.hidden = false; else box.classList.add("open"); });
