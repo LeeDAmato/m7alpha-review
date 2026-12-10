@@ -430,3 +430,42 @@ body.r4 .r4p-calpics .r4p-evpic { display: block; height: 64px; margin: 4px 0 0;
 body.r4 .r4p-calpics .r4p-evpic img { width: 100%; height: 100%; object-fit: cover; display: block; }
 body.r4 .r4p-week .r4p-wcol { align-content: start; }
 @media (max-width: 720px) { body.r4 .r4p-calpics .r4p-evpic { display: none; } }
+
+/* [9 Dec 2026, Lee] the Calendar's options in a slim column on the left: View (Month, Week), Show (Content, Tasks, Both) and
+   the colour key, one under another. As narrow as the longest button allows; long key words wrap. Under 1100 px wide the
+   column goes back to a row above the month, so the days keep their width. */
+body.r4 .r4p-calbody { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 16px; align-items: start; }
+body.r4 .r4p-calmain { min-width: 0; }
+body.r4 .r4p-calside { display: flex; flex-direction: column; gap: 18px; position: sticky; top: 12px; }
+body.r4 .r4p-csg { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+body.r4 .r4p-cslab { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--r4p-lab); }
+body.r4 .r4p-calside .r4p-seg, body.r4 .r4p-calside .r4p-segshow { display: flex; flex-direction: column; gap: 4px; margin: 0; }
+body.r4 .r4p-calside .r4p-segb { width: 100%; padding: 0 8px; }
+body.r4 .r4p-calside .r4p-legend { flex-direction: column; flex-wrap: nowrap; align-items: flex-start; gap: 7px; margin: 0; font-size: 12px; line-height: 1.3; }
+body.r4 .r4p-calside .r4p-legend > span { align-items: flex-start; text-wrap: balance; min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+body.r4 .r4p-calside .r4p-legend > .tk-calfail { color: var(--r4p-dot-chg); font-weight: 600; }
+body.r4 .r4p-calside .r4p-legend > span > i, body.r4 .r4p-calside .r4p-legend > span > .tk-calt { flex: none; margin-top: 3px; }
+body.r4 .r4p-calside .r4p-legend > span > svg, body.r4 .r4p-calside .r4p-legend > span > .r4p-chi { flex: none; }
+body.r4 .r4p-calside .r4p-legend > span:not(.r4p-lgch) + .r4p-lgch { margin-top: 6px; }
+@media (max-width: 1099px) {
+  body.r4 .r4p-calbody { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  body.r4 .r4p-calside { position: static; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 10px 18px; }
+  body.r4 .r4p-csg { flex-direction: row; align-items: center; }
+  body.r4 .r4p-calside .r4p-seg, body.r4 .r4p-calside .r4p-segshow { flex-direction: row; }
+  body.r4 .r4p-calside .r4p-segb { width: auto; padding: 0 12px; }
+  body.r4 .r4p-calside .r4p-legend { flex-direction: row; flex-wrap: wrap; gap: 6px 12px; }
+  body.r4 .r4p-cskey { flex-basis: 100%; }
+  body.r4 .r4p-cskey > .r4p-cslab { display: none; }
+  body.r4 .r4p-calside .r4p-legend > span:not(.r4p-lgch) + .r4p-lgch { margin-top: 0; }
+}
+
+/* [9 Dec 2026, Lee: the coloured left edge on Calendar entries "feels like very staple claude design"] each entry is a soft
+   block in its status colour: no edge stripe, no outline, no pill. The status word is plain text in the darker tone of the
+   same colour. Planned is plain grey. On narrower laptops, where the word hides, the block's colour still says it. */
+body.r4 .r4p-ev { border: 0; border-radius: 8px; background: var(--r4p-sel); padding: 6px 8px; }
+body.r4 .r4p-ev-wait { background: var(--r4p-wait-bg); } body.r4 .r4p-ev-pub { background: var(--r4p-pub-bg); }
+body.r4 .r4p-ev-sch { background: var(--r4p-sch-bg); } body.r4 .r4p-ev-chg { background: var(--r4p-chg-bg); }
+body.r4 .r4p-ev:hover { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--r4p-ink) 22%, transparent); }
+body.r4 .r4p-ev:focus-visible { outline: 2px solid var(--r4p-ink); outline-offset: 1px; }
+body.r4 .r4p-ev .r4p-chip { background: none !important; padding: 0; height: auto; line-height: 1.25; font-size: 11px; font-weight: 700; border-radius: 0; }
+body.r4 .r4p-ev .r4p-evpic { border-radius: 5px; }

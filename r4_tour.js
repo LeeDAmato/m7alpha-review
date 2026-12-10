@@ -63,10 +63,10 @@
       tile: ["Take a closer look", "Move your mouse over a picture to see it bigger. Click it to open the full piece."],
     },
     calendar: {
-      nav: ["Month or week", "Use the arrows to move a month at a time. Click Week to see seven days. Click Today to come back."],
-      piece: ["Each piece on its day", "Each post sits on the day it goes out. Click it to see a small card. Then click Open to see it in full."],
+      nav: ["Move through the months", "Use the arrows to move a month at a time. Click Today to come back."],
+      piece: ["Each piece on its day", "Each post sits on the day it goes out. Click it to see it in full."],
       none: ["Each piece on its day", "Your posts show on the day they go out. Use the arrows to find a month with posts."],
-      key: ["What the colours mean", "Each colour shows where a piece stands. The words next to each dot tell you what it means."],
+      key: ["Choose what you see", "Pick Month or Week, and Content, Tasks or Both. Each colour shows where a piece stands."],
     },
     reports: {
       list: ["Your reports", "Every report we send you is kept here. Click one to read it."],
@@ -256,7 +256,7 @@
         if (ev) return step(W.calendar.piece, ev);
         return step(W.calendar.none, first("#app .r4p-cal, #app .r4p-week"));
       },
-      () => step(W.calendar.key, first("#app .r4p-legend")),
+      () => step(W.calendar.key, first("#app .r4p-calside, #app .r4p-legend")),
     ],
     reports: [
       () => sectionStep("Reports", W.reports.list),

@@ -1037,28 +1037,41 @@
       else { const x = new Date(CAL.y, CAL.m + d, 1); CAL.y = x.getFullYear(); CAL.m = x.getMonth(); } redraw(); };
     const label = CAL.mode === "week" ? (() => { const a = CAL.wk, b = addDays(a, 6); return a.getMonth() === b.getMonth() ? `${a.getDate()} to ${b.getDate()} ${MONTH[b.getMonth()]} ${b.getFullYear()}` : `${a.getDate()} ${MON[a.getMonth()]} to ${b.getDate()} ${MON[b.getMonth()]} ${b.getFullYear()}`; })()
       : `${MONTH[CAL.m]} ${CAL.y}`;
-    const seg = (k, l) => h("button", { type: "button", class: "r4p-segb", "aria-pressed": String(CAL.mode === k), onclick: () => {
-      if (CAL.mode === k) return; CAL.mode = k;
+    const seg = (k, l) => h("button", { type: "button", class: "r4p-segb", "data-mode": k, "aria-pressed": String(CAL.mode === k), onclick: () => {
+      if (CAL.mode === k) return; CAL.mode = k; CAL.focus = { sel: `.r4p-calside .r4p-segb[data-mode="${k}"]`, until: Date.now() + 1500 };
       if (k === "week") { const t = new Date(); CAL.wk = (t.getFullYear() === CAL.y && t.getMonth() === CAL.m) ? monday(t) : monday(new Date(CAL.y, CAL.m, 1, 12)); }
       redraw(); } }, l);
     const nav = h("div", { class: "r4p-calnav" },
       h("button", { type: "button", class: "r4p-rnd", "aria-label": CAL.mode === "week" ? "Previous week" : "Previous month", onclick: () => shift(-1) }, "‹"),
       h("b", { class: "r4p-calmon", "aria-live": "polite", text: label }),
       h("button", { type: "button", class: "r4p-rnd", "aria-label": CAL.mode === "week" ? "Next week" : "Next month", onclick: () => shift(1) }, "›"),
-      h("button", { type: "button", class: "r4p-btn r4p-sm", onclick: () => { const t = new Date(); CAL.y = t.getFullYear(); CAL.m = t.getMonth(); CAL.wk = monday(t); redraw(); } }, "Today"),
-      h("span", { class: "r4p-seg", role: "group", "aria-label": "View" }, seg("month", "Month"), seg("week", "Week")),
-      h("span", { class: "r4p-seg r4p-segshow", role: "group", "aria-label": "Show content, tasks or both" },
+      h("button", { type: "button", class: "r4p-btn r4p-sm", onclick: () => { const t = new Date(); CAL.y = t.getFullYear(); CAL.m = t.getMonth(); CAL.wk = monday(t); redraw(); } }, "Today"));
+    // [9 Dec 2026, Lee: "put the filtering options as a left side menu like the filter menu is in the content page ... make it as
+    // slim (in terms of width) as possible"] Month/Week, Content/Tasks/Both and the colour key sit in a narrow column on the left;
+    // the month gets the rest of the width. Under 1100 px wide the column goes back to a row above the month.
+    const segs = h("span", { class: "r4p-seg", role: "group", "aria-label": "View" }, seg("month", "Month"), seg("week", "Week"));
+    const shows = h("span", { class: "r4p-seg r4p-segshow", role: "group", "aria-label": "Show content, tasks or both" },
         ...[["content", "Content"], ["tasks", "Tasks"], ["both", "Both"]].map(([k, l]) => h("button", { type: "button", class: "r4p-segb", "data-show": k, "aria-pressed": String(show === k),
-          onclick: () => { if (calShow() === k) return; calShowSet(k); redraw(); } }, l))));
+          onclick: () => { if (calShow() === k) return; calShowSet(k); CAL.focus = { sel: `.r4p-calside .r4p-segb[data-show="${k}"]`, until: Date.now() + 1500 }; redraw(); } }, l)));
     const chans = sortCh(all.flatMap((p) => p.platforms || []));
     const hasChg = all.some((p) => p.status === "change");
     const legend = h("div", { class: "r4p-legend" },
       h("span", {}, h("i", { class: "r4p-dot r4p-dot-wait" }), "Waiting for you"), h("span", {}, h("i", { class: "r4p-dot r4p-dot-pub" }), "Published"),
       h("span", {}, h("i", { class: "r4p-dot r4p-dot-sch" }), "Scheduled"), hasChg ? h("span", {}, h("i", { class: "r4p-dot r4p-dot-chg" }), "Changes asked") : null,
       all.some((p) => p.status === "done" || noLabel(p)) ? h("span", {}, h("i", { class: "r4p-dot r4p-dot-plan" }), "Planned") : null,
-      h("span", { class: "r4p-sp" }), ...chans.map((c) => h("span", {}, channelIcon(c), chName(c))));
+      ...chans.map((c) => h("span", { class: "r4p-lgch" }, channelIcon(c), chName(c))));
     root.append(h("div", { class: "r4p-top r4p-caltop" }, h("div", {}, h("h1", { class: "r4p-h1", text: "Calendar" }),
-      h("p", { class: "r4p-sub", text: nw(show === "tasks" ? "Your tasks, on the day each one is due." : show === "both" ? "Content and tasks, day by day." : "Everything planned, waiting for you, scheduled or published.") })), nav), legend);
+      h("p", { class: "r4p-sub", text: nw(show === "tasks" ? "Your tasks, on the day each one is due." : show === "both" ? "Content and tasks, day by day." : "Everything planned, waiting for you, scheduled or published.") })), nav));
+    const lab = (x) => h("span", { class: "r4p-cslab", text: x });
+    const side = h("div", { class: "r4p-calside", role: "group", "aria-label": "Calendar options" },
+      h("div", { class: "r4p-csg" }, lab("View"), segs), h("div", { class: "r4p-csg" }, lab("Show"), shows), h("div", { class: "r4p-csg r4p-cskey" }, lab("Key"), legend));
+    const main = h("div", { class: "r4p-calmain" });
+    root.append(h("div", { class: "r4p-calbody" }, side, main));
+    // the Calendar may draw itself again once or twice as it measures the days: each time, until 1.5 s after the choice, the
+    // focus goes back to the chosen button, unless the user has already moved it somewhere else on the page
+    if (CAL.focus && Date.now() < CAL.focus.until) requestAnimationFrame(() => {
+      const a = document.activeElement; if (!root.isConnected || (a && a !== document.body)) return;          // [Astra] the user moved focus: leave it
+      const b = root.querySelector(CAL.focus.sel); if (b) b.focus({ preventScroll: true }); });
     const t0 = today();
     const hd = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
     if (CAL.mode === "week") {
@@ -1066,7 +1079,7 @@
         cols.push(h("div", { class: "r4p-wcol" + (k === t0 ? " r4p-today" : "") },
           h("div", { class: "r4p-wh" }, h("span", { text: hd[i] }), h("b", { text: String(d.getDate()) })),
           ...ps.map((p) => evBox(p, (b) => pieceCard(p, b))), ps.length ? null : h("span", { class: "r4p-wnone", text: show === "tasks" ? "No tasks" : "Nothing planned" }))); }
-      const wk = h("div", { class: "r4p-week r4p-calpics" }, ...cols); root.append(wk);
+      const wk = h("div", { class: "r4p-week r4p-calpics" }, ...cols); main.append(wk);
       requestAnimationFrame(() => { if (wk.isConnected) wk.style.minHeight = Math.max(0, Math.floor(innerHeight - wk.getBoundingClientRect().top - (window.scrollY ? 0 : 0) - 20)) + "px"; });
       return;
     }
@@ -1085,7 +1098,7 @@
     }
     const rows = Math.round((end - start) / 864e5 + 1) / 7;
     const grid = h("div", { class: "r4p-cal", style: `grid-template-rows:auto repeat(${rows},minmax(max-content,1fr))` }, ...cells);
-    grid._rows = rows; root.append(grid);
+    grid._rows = rows; main.append(grid);
     requestAnimationFrame(() => calFit(grid, rows));
   }
 
