@@ -5,7 +5,8 @@
        opts.row (Content only): the row key to bring into view and highlight ("From your task on Home").
    Reads only: R4D (src\r4_data.js) and the page's own globals (S, h, PCTX, r3Docs, r3Fig, isArticle, mediaUrl).
    Every piece opens through window.R4C.open(id, { rowKey }); moving between pages goes through window.R4.go(page, opts).
-   It never writes anything, never sends anything. */
+   It writes one thing only: the day of a post moved on the Calendar (item_move_day; "move a post to another day", below).
+   R4P.move = { ask(id, opener), to(id, day, opts), dayOf(piece), moving(id), why(piece), arm() }   [11 Dec 2026] */
 (function () {
   "use strict";
   const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -126,7 +127,11 @@
 
   // ---------- floating cards (Calendar) ----------
   let POP = null;
-  function closePop() { if (POP) { POP.remove(); POP = null; } }
+  function closePop() {
+    if (!POP) return;
+    const back = POP._back; POP.remove(); POP = null;
+    if (back && back.isConnected && (!document.activeElement || document.activeElement === document.body)) back.focus({ preventScroll: true });
+  }
   function placePop(pop, anchor) {
     document.body.append(pop); POP = pop;
     const r = anchor.getBoundingClientRect(), W = innerWidth, H = innerHeight, pw = pop.offsetWidth, ph = pop.offsetHeight;
@@ -990,11 +995,13 @@
   const CAL = { y: null, m: null, mode: "month", wk: null };
   const DOT = { wait: "wait", change: "chg", approve: "pub", choose: "pub", published: "pub", scheduled: "sch", done: "plan" };
   function evBox(p, onpick) {
-    return h("button", { type: "button", class: "r4p-ev r4p-ev-" + (noLabel(p) ? "plan" : DOT[p.status] || "plan"), "data-id": p.id, "aria-label": `${shortTitle(p.title) || typeName(p)}, ${p.time || ""} ${p.statusLabel}`,
+    const mv = MV.moves.has(p.id);          // [11 Dec 2026] its move to another day is on the way
+    return h("button", { type: "button", class: "r4p-ev r4p-ev-" + (noLabel(p) ? "plan" : DOT[p.status] || "plan") + (mv ? " r4p-evmv" : ""), "data-id": p.id, "aria-busy": mv ? "true" : null, "aria-keyshortcuts": "M",
+      "aria-label": `${shortTitle(p.title) || typeName(p)}, ${p.time || ""} ${p.statusLabel}`,
       title: [shortTitle(p.title) || typeName(p), p.time, p.statusLabel].filter(Boolean).join(" · "),
       onclick: (e) => { e.stopPropagation(); onpick(e.currentTarget); } },
       h("span", { class: "r4p-evr" }, channelIcons(p.platforms), p.time ? h("span", { class: "r4p-evt", text: p.time }) : null),
-      h("b", { text: shortTitle(p.title) || typeName(p) }), stChip(p, true), evPic(p));
+      h("b", { text: shortTitle(p.title) || typeName(p) }), stChip(p, true), mv ? h("span", { class: "r4p-mvtag", role: "status", text: "Moving…" }) : null, evPic(p));
   }
   function evPic(p) {
     let src = null; try { src = p.thumb || thumbFor(p.media && p.media[0]); } catch (e) {}
@@ -1027,11 +1034,12 @@
   const calShowSet = (v) => { try { localStorage.setItem(CALSHOW, v); } catch (e) {} };
   function renderCalendar(root) {
     const show = calShow(); root.dataset.show = show;
+    mvArm();          // [11 Dec 2026] moving a post by touch: see mvArm
     const now = new Date();
     if (CAL.y == null) { CAL.y = now.getFullYear(); CAL.m = now.getMonth(); }
     if (!CAL.wk) CAL.wk = monday(now);
     const all = (show === "tasks" ? [] : R4D.pieces().filter((p) => !p.panel && p.date)).sort((a, b) => String(a.time || "99").localeCompare(String(b.time || "99")));
-    const byDay = new Map(); all.forEach((p) => { const k = String(p.date).slice(0, 10); if (!byDay.has(k)) byDay.set(k, []); byDay.get(k).push(p); });
+    const byDay = new Map(); all.forEach((p) => { const k = calDay(p); if (!byDay.has(k)) byDay.set(k, []); byDay.get(k).push(p); });
     const redraw = () => R4P.render("calendar", ROOT_EL, LAST.opts);
     const shift = (d) => { if (CAL.mode === "week") { CAL.wk = addDays(CAL.wk, 7 * d); const th = addDays(CAL.wk, 3); CAL.y = th.getFullYear(); CAL.m = th.getMonth(); }
       else { const x = new Date(CAL.y, CAL.m + d, 1); CAL.y = x.getFullYear(); CAL.m = x.getMonth(); } redraw(); };
@@ -1064,7 +1072,13 @@
       h("p", { class: "r4p-sub", text: nw(show === "tasks" ? "Your tasks, on the day each one is due." : show === "both" ? "Content and tasks, day by day." : "Everything planned, waiting for you, scheduled or published.") })), nav));
     const lab = (x) => h("span", { class: "r4p-cslab", text: x });
     const side = h("div", { class: "r4p-calside", role: "group", "aria-label": "Calendar options" },
-      h("div", { class: "r4p-csg" }, lab("View"), segs), h("div", { class: "r4p-csg" }, lab("Show"), shows), h("div", { class: "r4p-csg r4p-cskey" }, lab("Key"), legend));
+      h("div", { class: "r4p-csg" }, lab("View"), segs), h("div", { class: "r4p-csg" }, lab("Show"), shows),
+      // [11 Dec 2026, Lee: "click and hold, so I can reschedule a day quickly"] a post is moved by dragging it to another day;
+      // "Move a post" does the same without a mouse (and reaches a day that is not on screen)
+      show === "tasks" ? null : h("div", { class: "r4p-csg r4p-csmv" }, lab("Move"),
+        h("button", { type: "button", class: "r4p-mvbtn", onclick: (e) => moveAsk(null, e.currentTarget) }, "Move a post"),
+        h("span", { class: "r4p-mvhint", text: "Or hold a post and drag it to another day." })),
+      h("div", { class: "r4p-csg r4p-cskey" }, lab("Key"), legend));
     const main = h("div", { class: "r4p-calmain" });
     root.append(h("div", { class: "r4p-calbody" }, side, main));
     // the Calendar may draw itself again once or twice as it measures the days: each time, until 1.5 s after the choice, the
@@ -1076,7 +1090,7 @@
     const hd = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
     if (CAL.mode === "week") {
       const cols = []; for (let i = 0; i < 7; i++) { const d = addDays(CAL.wk, i), k = iso(d), ps = byDay.get(k) || [];
-        cols.push(h("div", { class: "r4p-wcol" + (k === t0 ? " r4p-today" : "") },
+        cols.push(h("div", { class: "r4p-wcol" + (k === t0 ? " r4p-today" : ""), "data-day": k },
           h("div", { class: "r4p-wh" }, h("span", { text: hd[i] }), h("b", { text: String(d.getDate()) })),
           ...ps.map((p) => evBox(p, (b) => pieceCard(p, b))), ps.length ? null : h("span", { class: "r4p-wnone", text: show === "tasks" ? "No tasks" : "Nothing planned" }))); }
       const wk = h("div", { class: "r4p-week r4p-calpics" }, ...cols); main.append(wk);
@@ -1090,7 +1104,7 @@
       const k = iso(d), ps = byDay.get(k) || [], out = d.getMonth() !== CAL.m, isT = k === t0;
       const cap = CAL.fit || 2, shownPs = ps.length > cap ? ps.slice(0, cap - 1) : ps;
       const pics = !!(CAL.room && CAL.evH) && shownPs.length > 0 && ps.length <= cap && 34 + shownPs.length * (CAL.evH + 68) <= CAL.room;
-      const cell = h("div", { class: "r4p-day" + (out ? " r4p-out" : "") + (isT ? " r4p-today" : "") + (pics ? " r4p-calpics" : "") },
+      const cell = h("div", { class: "r4p-day" + (out ? " r4p-out" : "") + (isT ? " r4p-today" : "") + (pics ? " r4p-calpics" : ""), "data-day": k },
         h("b", { class: "r4p-dn", text: String(d.getDate()) + (d.getDate() === 1 ? " " + MON[d.getMonth()] : "") }),
         ...shownPs.map((p) => evBox(p, (b) => pieceCard(p, b))));
       if (ps.length > cap) { const mb = h("button", { type: "button", class: "r4p-more r4p-moreday", onclick: (e) => { e.stopPropagation(); dayCard(k, ps, mb); } }, `+${ps.length - shownPs.length} more`); cell.append(mb); }
@@ -1101,6 +1115,328 @@
     grid._rows = rows; main.append(grid);
     requestAnimationFrame(() => calFit(grid, rows));
   }
+
+  // ---------- CALENDAR: move a post to another day ----------
+  // [11 Dec 2026, Lee: "click and hold, so I can reschedule a day quickly"; who may: "Clients too"; a post already booked
+  // in Metricool: "Move it in Metricool too"] Hold a post on the Calendar (about a quarter of a second, or start dragging
+  // with the mouse), drag it to another day, let go. The database part (item_move_day, setup_57) moves it and answers.
+  // The page shows the post on its new day at once, marked "Moving…", and puts it back if the answer is a refusal.
+  // - One engine for the laptop's Month and Week, the "+N more" box and the phone's Calendar (r4p_pages.js). It listens
+  //   on the document, finds the post by data-id and the day by data-day, so it lives through every redraw.
+  // - MV.moves holds the moves that are on their way (id -> { from, to }); calDay() is the day both Calendars draw a post on.
+  // - A plain click still opens the post: nothing lifts before 280 ms or 6 px, and a hold that never moved is still a click.
+  // - Not moved: published or dropped pieces, our own checks, tasks, and anything in our Client view (it only looks:
+  //   the words are r4_only.js's own). The database decides again; its words are shown as they come.
+  // - Without a mouse: "Move a post" (the options column; on a phone above the list), or the M key on a post.
+  const MV = { moves: new Map(), hold: null, drag: null, eat: 0 };
+  const HOLD_MS = 280, SLOP = 6, TOUCH_SLOP = 10;
+  const DAYL = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+  const dayLong = (s) => { const d = toDate(s); return isNaN(d) ? String(s) : `${DAYL[d.getDay()]} ${d.getDate()} ${MON[d.getMonth()]}`; };      // "Friday 18 Dec"
+  // [merge, 11 Dec 2026, lead's fix b] the day a post is drawn on is the day item_move_day (setup_57) reads: a booked post's own
+  // day in Malta (its scheduled_for in Europe/Malta, whatever the browser's clock), else its plain post_date exactly as before.
+  // A post booked just after midnight in Malta could otherwise show a day off, or be refused as same_day.
+  const maltaDay = (s) => { s = String(s || ""); if (s.length <= 10) return s.slice(0, 10); const d = new Date(s); if (isNaN(d)) return s.slice(0, 10);
+    const o = {}; new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Malta", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(d).forEach((x) => { o[x.type] = x.value; });
+    return `${o.year}-${o.month}-${o.day}`; };
+  const calDay = (p) => { const m = p && MV.moves.get(p.id); if (m) return m.to;
+    const sch = p && ((p.lib && p.lib.scheduled_for) || (p.it && p.it.scheduled_for) || null);
+    return sch ? maltaDay(sch) : String((p && p.date) || "").slice(0, 10); };
+  const inClientView = () => { try { return !!(TEAM.on && TEAM.client); } catch (e) { return false; } };
+  const asTeam = () => { try { return !!PCTX.team; } catch (e) { return false; } };
+  const teamRows = (id) => { try { return asTeam() ? [...new Set([...(W.items || []), ...(W.all || [])].filter((x) => x && x.id === id))] : []; } catch (e) { return []; } };
+  const mvPiece = (id) => { try { return R4D.pieces().find((p) => p.id === id) || null; } catch (e) { return null; } };
+  const MV_NO = {
+    look: "Client view is to look at only. Change it in the M7Alpha view.",
+    published: "This post is already published, so it can't be moved.",
+    dropped: "This post is no longer planned, so it can't be moved.",
+    check: "This is one of our own checks. It stays on its day.",
+    busy: "This post is still moving. One moment.",
+  };
+  // the database sends its own words with every refusal; these are used only when it sends none
+  const MV_ERR = {
+    not_allowed: "You can't move this post. Ask M7Alpha to move it.",
+    published: MV_NO.published, dropped: MV_NO.dropped,
+    past_day: "That day has passed. Pick today or a later day.",
+    same_day: "This post is already on that day.",
+    not_in_metricool: "This post is booked outside the Studio. Ask M7Alpha to move it.",
+    metricool_failed: "The booked post could not be moved just now, so nothing changed. Please try again.",
+    changed_meanwhile: "This post changed while you were moving it. Look at it again, then try once more.",
+  };
+  const MV_LOST = "That didn't move. Please check your connection and try again.";
+  const MV_CHECK = "Reload the page to see where it is now.";          // added to the database's words when it answers "check": true
+  const say = (t, ms, action, fn) => { try { showToast(t, action || null, fn || null); hideToastLater(ms || 6000); } catch (e) { try { PCTX.toast(t); } catch (e2) {} } };
+  function mvWhy(p) {          // null when the post may be moved, else why not
+    if (!p || !p.id || p.panel || p._task) return "none";
+    if (inClientView()) return "look";
+    const raw = teamRows(p.id)[0] || null, src = raw || p.lib || p.it || {};
+    if (p.status === "published" || p.six === "published" || src.published_at) return "published";
+    if (p.status === "dropped" || p.six === "dropped" || src.dropped_at) return "dropped";
+    let check = ["proof", "question", "wording"].includes(String(src.kind || "").toLowerCase()) || p.kindLabel === "Our checks";
+    if (!check && raw) { try { check = !!isCheck(raw); } catch (e) {} }
+    if (check) return "check";
+    if (MV.moves.has(p.id)) return "busy";
+    return null;
+  }
+  function mvRedraw(focusId) {
+    const el = document.getElementById("app"), cur = el && el.querySelector(":scope > .r4p-calendar:not([data-ws])"); if (!cur) return;
+    const sel = focusId ? `[data-id="${CSS.escape(focusId)}"]` : null;
+    if (sel) CAL.focus = { sel: ".r4p-ev" + sel, until: Date.now() + 1500 };
+    try { R4P.render("calendar", el, Object.assign({}, LAST.page === "calendar" ? LAST.opts : {}, { fresh: false })); } catch (e) { console.warn("R4P move: redraw", e); }
+    // after a move made with the keyboard, focus goes to the post on its new day (or, when that day is not on screen, to "Move a post")
+    if (sel) requestAnimationFrame(() => { const a = document.activeElement; if (a && a !== document.body) return;
+      const b = el.querySelector(".r4p-calendar " + sel) || el.querySelector(".r4p-mvbtn, .r4pp-mvbtn"); if (b) b.focus({ preventScroll: true }); });
+  }
+  function mvPatch(id, day, r) {          // the page's own copies of the piece, as the database now has it
+    const has = r && Object.prototype.hasOwnProperty.call(r, "scheduled_for"), sch = has ? r.scheduled_for : undefined;
+    try { const p = mvPiece(id); [p && p.it, p && p.lib].forEach((x) => { if (!x) return; x.post_date = day; if (has && (x.scheduled_for || sch)) x.scheduled_for = sch; }); } catch (e) {}
+    teamRows(id).forEach((x) => { x.post_date = day; if (has) x.scheduled_for = sch; });
+  }
+  async function mvFresh() {          // after an answer we cannot be sure of: read the pieces again, then draw
+    try {
+      if (asTeam()) await workLoad();
+      else { await load({ quiet: true }); try { R4D.reload(); await R4D.ready(); } catch (e) {} }
+    } catch (e) {}
+    mvRedraw();
+  }
+  // moveTo(id, "YYYY-MM-DD", { focus: after a keyboard move, back: this is an Undo }) -> Promise<bool>
+  async function moveTo(id, day, o) {
+    o = o || {};
+    const p = mvPiece(id), why = mvWhy(p);
+    if (why) { if (MV_NO[why]) say(MV_NO[why]); return false; }
+    const from = calDay(p); day = String(day || "").slice(0, 10);
+    if (!/^\d{4}-\d\d-\d\d$/.test(day) || day === from) return false;
+    if (!o.back && day < today()) { say(MV_ERR.past_day); return false; }
+    const team = asTeam(); let name = null;
+    try { name = team ? (TEAM.me || null) : await PCTX.askName(); } catch (e) {}
+    if (!team && !name) return false;                       // no name given: nothing moves (as with every answer on the page)
+    if (MV.moves.has(id) || inClientView()) return false;
+    MV.moves.set(id, { from, to: day }); mvRedraw(o.focus ? id : null);
+    let r = null, lost = false;
+    try { r = await PCTX.rpc("item_move_day", { p_code: S.code, p_passcode: S.pass || null, p_token: PCTX.token || null, p_item: id, p_day: day, p_name: name }); }
+    catch (e) { lost = true; console.warn("R4P move", e); }
+    MV.moves.delete(id);
+    if (r && r.ok === true) {
+      const to = String(r.post_date || day).slice(0, 10);
+      mvPatch(id, to, r); mvRedraw(o.focus ? id : null);
+      // [Law 10: a client never reads our tools' names] our team reads "Metricool", a client reads plain words
+      const also = r.metricool === "moved" ? (team ? " Also moved in Metricool." : " The booked post moved too.") : "";
+      if (o.back) say(`Moved back to ${dayLong(to)}.${also}`, 6000);
+      else say(`Moved to ${dayLong(to)}.${also}`, 9000, "Undo", () => { try { hideToast(); } catch (e) {} moveTo(id, from, { back: true, focus: o.focus }); });
+      return true;
+    }
+    mvRedraw(o.focus ? id : null);
+    // The database's own words are always the ones shown. "check": true means it could not confirm what happened: the
+    // move is never sent again by itself (there is no Undo either); the person is told to reload and look.
+    const code = r && r.error ? String(r.error) : "", unsure = !!(r && r.check);
+    const words = lost || !code ? MV_LOST : String(r.message || MV_ERR[code] || "That didn't move. Please try again.");
+    say(unsure ? words + " " + MV_CHECK : words, unsure ? 15000 : 8000);
+    // an answer we cannot be sure of (none at all, the piece changed meanwhile, or "check": true): the pieces are read again (a read, not a second try)
+    if (lost || !code || code === "changed_meanwhile" || unsure) mvFresh();
+    return false;
+  }
+  // "Move a post": the way without a mouse (and for a day that is not on screen). A small box with the post and the new day.
+  function moveAsk(id, opener) {
+    const rect = opener && opener.getBoundingClientRect ? opener.getBoundingClientRect() : null;
+    const back = opener && opener.closest && !opener.closest(".r4p-dayp") ? opener : null;
+    closePop();
+    if (inClientView()) { say(MV_NO.look); return; }
+    const pre = id ? mvPiece(id) : null, why = id ? mvWhy(pre) : null;
+    if (why) { if (MV_NO[why]) say(MV_NO[why]); return; }
+    let list = []; try { list = R4D.pieces().filter((p) => !p.panel && p.date && !mvWhy(p)); } catch (e) {}
+    list.sort((a, b) => calDay(a).localeCompare(calDay(b)) || String(a.title).localeCompare(String(b.title)));
+    if (!list.length) { say("There is no post to move here."); return; }
+    const sel = h("select", { class: "r4p-mvin", id: "r4p-mvpost" }, ...list.map((p) => { const o = h("option", { value: p.id, text: `${dayLabel(calDay(p))} · ${shortTitle(p.title) || typeName(p)}` }); if (p.id === id) o.selected = true; return o; }));
+    const day = h("input", { type: "date", class: "r4p-mvin", id: "r4p-mvday", min: today() });
+    const msg = h("p", { class: "r4p-mvmsg", role: "status", "aria-live": "polite" });
+    const go = (e) => {
+      e.preventDefault();
+      const p = list.find((x) => x.id === sel.value), v = day.value;
+      const bad = !p ? "Pick a post." : !v ? "Pick the new day." : v < today() ? MV_ERR.past_day : v === calDay(p) ? MV_ERR.same_day : "";
+      if (bad) { msg.textContent = bad; (p ? day : sel).focus(); return; }
+      closePop(); moveTo(p.id, v, { focus: true });
+    };
+    const pop = h("form", { class: "r4p r4p-pop r4p-mvpop", role: "dialog", "aria-label": "Move a post to another day", novalidate: true, onsubmit: go },
+      h("div", { class: "r4p-poph" }, h("b", { class: "r4p-popd", text: "Move a post" }), h("span", { class: "r4p-sp" }),
+        h("button", { type: "button", class: "r4p-x", "aria-label": "Close", onclick: closePop, html: '<svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7 7 17"/></svg>' })),
+      h("label", { class: "r4p-mvlab", for: "r4p-mvpost", text: "Post" }), sel,
+      h("label", { class: "r4p-mvlab", for: "r4p-mvday", text: "New day" }), day, msg,
+      h("div", { class: "r4p-popb" }, h("button", { type: "submit", class: "r4p-btn r4p-dark" }, "Move"), h("button", { type: "button", class: "r4p-btn", onclick: closePop }, "Cancel")));
+    pop._back = back;
+    placePop(pop, { getBoundingClientRect: () => rect || { left: innerWidth / 2 - 165, right: innerWidth / 2 - 165, top: 120 } });
+    (id ? day : sel).focus({ preventScroll: true });
+  }
+  document.addEventListener("keydown", (e) => {
+    if ((e.key !== "m" && e.key !== "M") || e.ctrlKey || e.metaKey || e.altKey || MV.drag) return;
+    const a = document.activeElement;
+    if (!a || !a.matches || !a.matches(".r4p-ev[data-id], .r4pp-ev[data-id]") || !a.closest(".r4p-calendar:not([data-ws]), .r4p-dayp")) return;
+    e.preventDefault(); moveAsk(a.dataset.id, a);
+  });
+
+  // ----- the hold and the drag (pointer events: mouse, pen and touch alike) -----
+  // the lifted copy looks like the post it was made from: the few styles that depend on where the post sits are copied on
+  const GHOST_CSS = ["display", "font-family", "font-size", "font-weight", "line-height", "letter-spacing", "color", "background-color", "border-radius", "padding", "margin", "width", "height",
+    "min-width", "max-width", "overflow", "text-overflow", "white-space", "overflow-wrap", "-webkit-line-clamp", "-webkit-box-orient", "object-fit", "flex", "flex-direction", "flex-wrap", "gap",
+    "align-items", "justify-content", "place-items", "text-align", "vertical-align", "position", "inset"];
+  function mvGhost(el, r) {
+    const g = el.cloneNode(true), a = [el, ...el.querySelectorAll("*")], b = [g, ...g.querySelectorAll("*")];
+    a.forEach((x, i) => { const y = b[i]; if (!y) return; const cs = getComputedStyle(x); for (const k of GHOST_CSS) y.style.setProperty(k, cs.getPropertyValue(k)); });
+    ["data-id", "title", "id", "aria-label", "aria-keyshortcuts"].forEach((k) => g.removeAttribute(k)); g.tabIndex = -1;
+    g.classList.add("r4p-mvghost"); g.classList.remove("r4p-mvsrc", "r4p-evmv");
+    Object.assign(g.style, { width: r.width + "px", height: r.height + "px", margin: "0", position: "static", opacity: "" });
+    return g;
+  }
+  function mvScroller(el) {          // what scrolls the Calendar: the nearest box that scrolls, else the page
+    for (let x = el && el.parentElement; x && x !== document.body; x = x.parentElement) {
+      const s = getComputedStyle(x); if (/(auto|scroll)/.test(s.overflowY) && x.scrollHeight > x.clientHeight + 4) return x;
+    }
+    return document.scrollingElement || document.documentElement;
+  }
+  const mvRoots = () => document.querySelectorAll(".r4p-calendar:not([data-ws])");
+  function mvMark() {          // the days that cannot take the post (again after every redraw: a new drawing has no marks)
+    const d = MV.drag; if (!d) return; const t0 = today();
+    mvRoots().forEach((root) => {
+      if (root.__mv === d) return; root.__mv = d;
+      root.querySelectorAll("[data-day]").forEach((c) => { const k = c.dataset.day; c.classList.toggle("r4p-mvno", k < t0); c.classList.toggle("r4p-mvsame", k === d.from); });
+      root.querySelectorAll(`[data-id="${CSS.escape(d.id)}"]`).forEach((x) => x.classList.add("r4p-mvsrc"));
+    });
+  }
+  function mvUnmark() {
+    document.querySelectorAll(".r4p-mvno, .r4p-mvsame, .r4p-mvover, .r4p-mvbad, .r4p-mvsrc, .r4p-mvnav").forEach((c) => c.classList.remove("r4p-mvno", "r4p-mvsame", "r4p-mvover", "r4p-mvbad", "r4p-mvsrc", "r4p-mvnav"));
+    mvRoots().forEach((root) => { root.__mv = null; });
+  }
+  function mvPlace() {          // the copy sits under the pointer where it was taken; its label stays inside the window, clear of the finger
+    const d = MV.drag; if (!d) return;
+    d.wrap.style.left = Math.round(d.x - d.ox) + "px"; d.wrap.style.top = Math.round(d.y - d.oy) + "px";
+    const tw = d.tag.offsetWidth || 0, th = d.tag.offsetHeight || 0;
+    const tx = d.touch ? d.x - tw / 2 : d.x + 14, ty = d.touch ? d.y - d.oy * d.scale - th - 10 : d.y + (d.h - d.oy) + 8;
+    d.tag.style.left = Math.round(Math.max(8, Math.min(innerWidth - tw - 8, tx))) + "px"; d.tag.style.top = Math.round(Math.max(8, Math.min(innerHeight - th - 8, ty))) + "px";
+  }
+  function mvOver() {          // what is under the pointer now: a day that can take the post, one that cannot, an arrow, or nothing
+    const d = MV.drag; if (!d) return;
+    mvMark();
+    let under = null; try { under = document.elementFromPoint(d.x, d.y); } catch (e) {}
+    const cell = under && under.closest ? under.closest("[data-day]") : null, tgt = cell && cell.closest(".r4p-calendar:not([data-ws])") ? cell : null;
+    const day = tgt ? tgt.dataset.day : null, t0 = today(), ok = !!day && day >= t0 && day !== d.from, past = !!day && day < t0;
+    if (d.over !== tgt) { if (d.over) d.over.classList.remove("r4p-mvover", "r4p-mvbad"); d.over = tgt; }
+    if (tgt) { tgt.classList.toggle("r4p-mvover", ok); tgt.classList.toggle("r4p-mvbad", past); }
+    d.day = ok ? day : null; d.past = past;
+    const words = ok ? "Move to " + dayLabel(day) : past ? "This day has passed" : "";
+    if (d.tag.textContent !== words) d.tag.textContent = words;
+    d.tag.hidden = !words; d.tag.classList.toggle("r4p-mvnope", !ok); mvPlace();
+    // resting on the arrows moves on to the next (or the previous) week or month, so a post can go further than what shows
+    const nb = d.moved && under && under.closest ? under.closest(".r4p-calnav .r4p-rnd, .r4pp-nav .r4pp-rb") : null;
+    if (nb !== d.navEl) {
+      clearTimeout(d.navT); if (d.navEl) d.navEl.classList.remove("r4p-mvnav"); d.navEl = nb || null;
+      if (nb) { nb.classList.add("r4p-mvnav"); d.navT = setTimeout(() => { if (MV.drag !== d || d.navEl !== nb || !nb.isConnected) return; d.navEl = null; nb.click(); mvOver(); }, 700); }
+    }
+  }
+  function mvTick() {          // near the top or the bottom edge of the window, the Calendar scrolls under the lifted post
+    const d = MV.drag; if (!d) return;
+    const edge = 56, H = innerHeight; let dy = 0;
+    if (d.y < edge) dy = -Math.ceil((edge - d.y) / 4); else if (d.y > H - edge) dy = Math.ceil((d.y - (H - edge)) / 4);
+    if (dy && d.moved) { const s = d.scroller, was = s.scrollTop; s.scrollTop = was + Math.max(-16, Math.min(16, dy)); if (s.scrollTop !== was) mvOver(); }
+    d.raf = requestAnimationFrame(mvTick);
+  }
+  // A lifted post: the finger moves the post, not the page. Safari on iPhone only obeys a touchmove listener that was
+  // there before the finger came down, so it is set once, when a Calendar is first drawn (mvArm), and does nothing
+  // unless a post is lifted.
+  const mvTouch = (e) => { if (MV.drag && e.cancelable) e.preventDefault(); };
+  function mvArm() { if (MV.armed) return; MV.armed = true; document.addEventListener("touchmove", mvTouch, { capture: true, passive: false }); }
+  const mvMenu = (e) => { if (MV.drag || (MV.hold && MV.hold.touch)) e.preventDefault(); };          // no long-press menu over a held post
+  function mvListen(on) {
+    const f = on ? "addEventListener" : "removeEventListener";
+    document[f]("pointermove", mvMove, true); document[f]("pointerup", mvUp, true); document[f]("pointercancel", mvStop, true);
+    document[f]("contextmenu", mvMenu, true);
+    document[f]("keydown", mvKey, true); window[f]("blur", mvStop);
+  }
+  function mvEnd() {
+    const hd = MV.hold, d = MV.drag;
+    if (hd) clearTimeout(hd.t);
+    if (d) { clearTimeout(d.navT); cancelAnimationFrame(d.raf); d.wrap.remove(); d.tag.remove(); }
+    MV.hold = MV.drag = null;
+    mvListen(false);
+    if (d) { document.body.classList.remove("r4p-mving"); mvUnmark(); if (d.inPop) closePop(); }
+  }
+  // the click the browser makes when the button comes up after a drag never opens the post
+  const mvEat = () => { MV.eat = Date.now() + 500; };
+  document.addEventListener("click", (e) => { if (MV.eat && Date.now() < MV.eat) { MV.eat = 0; e.stopPropagation(); e.preventDefault(); } else MV.eat = 0; }, true);
+  function mvDown(e) {
+    mvArm();
+    if (MV.hold || MV.drag || !e.isPrimary || (e.pointerType === "mouse" && e.button !== 0)) return;
+    const el = e.target && e.target.closest ? e.target.closest(".r4p-ev[data-id], .r4pp-ev[data-id]") : null;
+    if (!el || !el.closest(".r4p-calendar:not([data-ws]), .r4p-dayp")) return;
+    const hd = MV.hold = { id: el.dataset.id, el, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, pid: e.pointerId, touch: e.pointerType === "touch", t: 0, dead: false, eat: false };
+    hd.t = setTimeout(() => { if (MV.hold === hd && !hd.dead) mvLift(true); }, HOLD_MS);
+    mvListen(true);
+  }
+  function mvLift(byHold) {
+    const hd = MV.hold; if (!hd) return;
+    clearTimeout(hd.t);
+    if (!hd.el.isConnected) hd.el = document.querySelector(`.r4p-calendar:not([data-ws]) [data-id="${CSS.escape(hd.id)}"]`);      // the Calendar drew itself again meanwhile
+    const p = mvPiece(hd.id), why = hd.el ? mvWhy(p) : "none";
+    if (why) {
+      // said only when the hand really tried to move it: a drag with the mouse, a hold with a finger (a slow click stays a click)
+      hd.dead = true; hd.eat = !byHold;
+      if (MV_NO[why] && (!byHold || hd.touch)) say(MV_NO[why]);
+      return;
+    }
+    const r = hd.el.getBoundingClientRect(), tag = h("span", { class: "r4p-mvto", "aria-hidden": "true", hidden: true });
+    const wrap = h("div", { class: "r4p r4p-mvwrap" + (hd.touch ? " r4p-mvtouch" : ""), "aria-hidden": "true" }, mvGhost(hd.el, r));
+    // under a finger a wide post (the phone's list) is lifted smaller, shrunk towards the finger, so the days stay in sight
+    const ox = hd.x0 - r.left, oy = hd.y0 - r.top, scale = hd.touch && r.width > 240 ? 200 / r.width : 1;
+    wrap.style.width = r.width + "px";
+    if (scale !== 1) { wrap.style.transformOrigin = `${Math.round(ox)}px ${Math.round(oy)}px`; wrap.style.transform = `scale(${scale.toFixed(3)})`; }
+    document.body.append(wrap, tag);
+    const d = MV.drag = { id: hd.id, from: calDay(p), pid: hd.pid, touch: hd.touch, x0: hd.x0, y0: hd.y0, x: hd.x, y: hd.y, ox, oy, h: r.height, scale, wrap, tag, moved: !byHold,
+      over: null, day: null, past: false, navEl: null, navT: 0, raf: 0, scroller: mvScroller(hd.el), inPop: !!hd.el.closest(".r4p-dayp") };
+    MV.hold = null;
+    if (d.inPop && POP) POP.style.visibility = "hidden";          // the "+N more" box steps aside, so the days under it can take the post
+    document.body.classList.add("r4p-mving");
+    if (d.touch) { try { navigator.vibrate && navigator.vibrate(10); } catch (e) {} }
+    mvPlace(); mvOver(); d.raf = requestAnimationFrame(mvTick);
+  }
+  function mvMove(e) {
+    const hd = MV.hold, d = MV.drag;
+    if (d) {
+      if (e.pointerId !== d.pid) return;
+      d.x = e.clientX; d.y = e.clientY;
+      if (!d.moved && Math.hypot(d.x - d.x0, d.y - d.y0) > SLOP) d.moved = true;
+      mvPlace(); mvOver(); if (e.cancelable) e.preventDefault();
+      return;
+    }
+    if (!hd || hd.dead || e.pointerId !== hd.pid) return;
+    hd.x = e.clientX; hd.y = e.clientY;
+    const far = Math.hypot(hd.x - hd.x0, hd.y - hd.y0);
+    if (hd.touch) { if (far > TOUCH_SLOP) mvEnd(); }          // a swipe: the page scrolls, nothing lifts
+    else if (far > SLOP) mvLift(false);
+  }
+  function mvUp(e) {
+    const hd = MV.hold, d = MV.drag;
+    if (hd) { if (e.pointerId !== hd.pid) return; if (hd.dead && hd.eat) mvEat(); mvEnd(); return; }      // a plain click: the post opens, as before
+    if (!d || e.pointerId !== d.pid) return;
+    d.x = e.clientX; d.y = e.clientY; mvOver();
+    const day = d.day, past = d.past, moved = d.moved, id = d.id;
+    mvEnd();
+    if (!moved) return;          // held, never moved, let go: still a click, the post opens
+    mvEat();
+    if (day) moveTo(id, day);
+    else if (past) say(MV_ERR.past_day);
+  }
+  function mvStop() { mvEnd(); }          // the browser took the pointer (a scroll began), or the window lost focus: nothing moves
+  function mvKey(e) {
+    if (e.key !== "Escape" || !MV.drag) return;
+    e.preventDefault(); e.stopPropagation();
+    // Escape puts the post back. The button is still down: when it comes up, that click must not open the post.
+    const pid = MV.drag.pid; mvEnd();
+    MV.hold = { id: null, el: null, pid, touch: false, t: 0, dead: true, eat: true }; mvListen(true);
+  }
+  document.addEventListener("pointerdown", mvDown, true);
+  // the browser's own drag of a picture or a link inside a post would take the pointer away: on the Calendar it never starts
+  document.addEventListener("dragstart", (e) => {
+    const t = e.target && e.target.nodeType === 1 ? e.target : e.target && e.target.parentElement;
+    const el = t && t.closest ? t.closest(".r4p-ev[data-id], .r4pp-ev[data-id]") : null;
+    if (el && el.closest(".r4p-calendar:not([data-ws]), .r4p-dayp")) e.preventDefault();
+  }, true);
 
   // ---------- render ----------
   let ROOT_EL = null, LAST = { page: null, opts: {} }, TOK = 0;
@@ -1137,6 +1473,9 @@
     try { R4D.ready().then(() => { if (tok === TOK && root.isConnected && sig() !== s0) render(page, el, again); }); } catch (e) {}
   }
   window.R4P = { render, channelIcon, channelIcons, closePop, shortTitle, typeName, dayLabel, chName,
+    // [11 Dec 2026] moving a post to another day: the phone's Calendar (r4p_pages.js) draws with dayOf() and moving(), and
+    // opens the same "Move a post" box; _ is for checks only
+    move: { ask: moveAsk, to: moveTo, dayOf: calDay, maltaDay, moving: (id) => MV.moves.has(id), why: mvWhy, arm: mvArm, _: MV },
     // [1 Dec 2026] Content's views: view() the client's chosen view, viewPieces() its pieces (r4_merge.js's type buttons use
     // them); vw the shared parts our own team view (r4_tv.js) draws its views with
     view: () => VW.view || "all", viewPieces: () => VW.pieces.slice(),

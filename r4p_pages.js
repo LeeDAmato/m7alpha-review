@@ -12,7 +12,9 @@
    - Calendar: drawn here. Week first (P11): ‹ week › and Today, the week strip with a dot for each piece, the list by
      day (picture, title, channels, type · time, status). Month: a small month grid with dots; a tap on a day shows that
      day's list under it. A tap on a piece opens it at once (R4C.open).
-   Wraps window.R4P.render by reassigning it (never edits another file). Reads only; never writes, never sends. */
+   Wraps window.R4P.render by reassigning it (never edits another file). Reads only; never writes, never sends.
+   [11 Dec 2026] A post can be moved to another day here too (hold it, drag it to a day; or "Move a post"). The moving
+   itself, and the one call it sends, are r4_pages.js's (R4P.move); this file only names its days and draws the marks. */
 (function () {
   "use strict";
   if (window.__r4pp) return;
@@ -144,6 +146,12 @@
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && e.target && e.target.closest && e.target.closest(".r4m-search")) later(); });
 
   // ---------- Calendar (phone) ----------
+  // [11 Dec 2026, Lee: "click and hold, so I can reschedule a day quickly"] moving a post: r4_pages.js's R4P.move does it
+  const MOVE = () => { try { return R4P.move || null; } catch (e) { return null; } };
+  const dayOf = (p) => { const k = String(p.date).slice(0, 10); if (p._task) return k; try { const m = MOVE(); return m ? m.dayOf(p) : k; } catch (e) { return k; } };
+  const moving = (p) => { try { const m = MOVE(); return !!(m && m.moving(p.id)); } catch (e) { return false; } };
+  const moveRow = () => (MOVE() && CALP.posts ? h("div", { class: "r4pp-mvrow" }, h("span", { text: nw("To move a post, hold it and drag it to a day.") }),
+    h("button", { type: "button", class: "r4p-btn r4p-sm r4pp-mvbtn", onclick: (e) => R4P.move.ask(null, e.currentTarget) }, "Move a post")) : null);
   const CALP = { mode: "week", wk: null, sel: null, tapped: false, y: null, m: null, tok: 0, el: null, opts: {} };
   const sig = () => { try { return R4D.pieces().map((p) => p.id + p.status + p.date + (p.time || "")).join("|"); } catch (e) { return ""; } };
   function calRender(el, opts) {
@@ -206,11 +214,12 @@
     const th = h("span", { class: "r4pp-th", "aria-hidden": "true" });
     if (p.thumb) th.append(h("img", { src: p.thumb, alt: "", loading: "lazy", decoding: "async", draggable: "false" }));
     let chans = null; try { chans = (p.platforms || []).length ? R4P.channelIcons(p.platforms) : null; } catch (e) {}
-    return h("button", { type: "button", class: "r4p-card r4pp-ev", "data-id": p.id,
+    const mv = moving(p);
+    return h("button", { type: "button", class: "r4p-card r4pp-ev" + (mv ? " r4p-evmv" : ""), "data-id": p.id, "aria-busy": mv ? "true" : null, "aria-keyshortcuts": "M",
       "aria-label": `${title}. ${type}${p.time ? " at " + p.time : ""}. ${p.statusLabel || "Planned"}`, onclick: () => openPiece(p.id, rowKey) },
       th,
       h("span", { class: "r4pp-evm" }, h("b", { text: nw(title) }),
-        h("span", { class: "r4pp-evs" }, chans, h("span", { class: "r4pp-evk", text: type + (p.time ? " · " + p.time : "") }), chip(p))),
+        h("span", { class: "r4pp-evs" }, chans, h("span", { class: "r4pp-evk", text: type + (p.time ? " · " + p.time : "") }), mv ? h("span", { class: "r4p-mvtag", role: "status", text: "Moving…" }) : chip(p))),
       h("span", { class: "r4pp-chev", "aria-hidden": "true", html: IC.r }));
   }
   function dayBlock(k, ps) {
@@ -224,7 +233,9 @@
     const show = calShow(); root.dataset.show = show;
     if (show !== "content" && CALP.tasks == null && !CALP.tload) loadTasks();
     const all = [...(show === "tasks" ? [] : R4D.pieces().filter((p) => !p.panel && p.date)), ...(show === "content" ? [] : CALP.tasks || [])].sort((a, b) => String(a.time || "99").localeCompare(String(b.time || "99")));
-    const byDay = new Map(); all.forEach((p) => { const k = String(p.date).slice(0, 10); if (!byDay.has(k)) byDay.set(k, []); byDay.get(k).push(p); });
+    const byDay = new Map(); all.forEach((p) => { const k = dayOf(p); if (!byDay.has(k)) byDay.set(k, []); byDay.get(k).push(p); });
+    CALP.posts = all.some((p) => !p._task);
+    try { const m = MOVE(); if (m && m.arm) m.arm(); } catch (e) {}          // moving a post by touch: r4_pages.js's mvArm
     const seg = (k, l) => h("button", { type: "button", "aria-pressed": String(CALP.mode === k), onclick: () => {
       if (CALP.mode === k) return;
       if (k === "month") { const d = CALP.sel ? toDate(CALP.sel) : addDays(CALP.wk, 3); CALP.y = d.getFullYear(); CALP.m = d.getMonth(); }
@@ -255,19 +266,20 @@
     root.append(nav(label, "Previous week", "Next week", (d) => { CALP.wk = addDays(CALP.wk, 7 * d); CALP.sel = null; const th = addDays(CALP.wk, 3); CALP.y = th.getFullYear(); CALP.m = th.getMonth(); calAgain(); }));
     root.append(h("div", { class: "r4pp-strip", role: "group", "aria-label": "Days of this week" }, ...days.map((d, i) => {
       const k = keys[i], ps = byDay.get(k) || [];
-      return h("button", { type: "button", class: "r4pp-wd" + (k === t0 ? " r4pp-now" : ""), "aria-pressed": String(CALP.sel === k), "aria-current": k === t0 ? "date" : null,
+      return h("button", { type: "button", class: "r4pp-wd" + (k === t0 ? " r4pp-now" : ""), "data-day": k, "aria-pressed": String(CALP.sel === k), "aria-current": k === t0 ? "date" : null,
         "aria-label": `${dayLabel(k)}${k === t0 ? ", today" : ""}: ${ps.length ? countWords(ps) : "nothing planned"}`,
         onclick: () => { CALP.sel = k; CALP.tapped = true; calAgain(() => showEl(`.r4pp-dayh[data-day="${k}"]`)); } },
         h("small", { text: WD[d.getDay()] }), h("b", { text: String(d.getDate()) }), dots(ps));
     })));
     const inWeek = keys.flatMap((k) => byDay.get(k) || []);
     const key = legend(inWeek); if (key) root.append(key);
+    const mvr = moveRow(); if (mvr) root.append(mvr);
     const list = h("div", { class: "r4pp-list" });
     if (CALP.sel && CALP.tapped && !(byDay.get(CALP.sel) || []).length && inWeek.length) list.append(h("p", { class: "r4pp-none", text: `${NONE()} on ${dayLabel(CALP.sel)}.` }));
     keys.forEach((k) => { const ps = byDay.get(k) || []; if (ps.length) list.append(...dayBlock(k, ps)); });
     if (!inWeek.length) {
-      const after = all.map((p) => String(p.date).slice(0, 10)).filter((k) => k > keys[6]).sort()[0];
-      const before = all.map((p) => String(p.date).slice(0, 10)).filter((k) => k < keys[0]).sort().pop();
+      const after = all.map(dayOf).filter((k) => k > keys[6]).sort()[0];
+      const before = all.map(dayOf).filter((k) => k < keys[0]).sort().pop();
       const jump = (k) => h("button", { type: "button", class: "r4p-btn r4p-sm", onclick: () => { CALP.wk = monday(toDate(k)); CALP.sel = k; calAgain(); } }, (k > keys[6] ? "Next: " : "Before: ") + dayLabel(k));
       list.append(h("div", { class: "r4p-card r4pp-empty" }, h("b", { text: NONE() + " this week." }),
         (after || before) ? h("div", { class: "r4pp-jumps" }, after ? jump(after) : null, before ? jump(before) : null) : null));
@@ -283,15 +295,16 @@
     const cells = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((d) => h("span", { class: "r4pp-mh", "aria-hidden": "true", text: d }));
     for (let d = monday(first), end = addDays(monday(last), 6); d <= end; d = addDays(d, 1)) {
       const k = iso(d);
-      if (!inMonth(k)) { cells.push(h("span", { class: "r4pp-md r4pp-out", "aria-hidden": "true" }, h("b", { text: String(d.getDate()) }))); continue; }
+      if (!inMonth(k)) { cells.push(h("span", { class: "r4pp-md r4pp-out", "data-day": k, "aria-hidden": "true" }, h("b", { text: String(d.getDate()) }))); continue; }
       const ps = byDay.get(k) || [];
-      cells.push(h("button", { type: "button", class: "r4pp-md" + (k === t0 ? " r4pp-now" : ""), "aria-pressed": String(CALP.sel === k), "aria-current": k === t0 ? "date" : null,
+      cells.push(h("button", { type: "button", class: "r4pp-md" + (k === t0 ? " r4pp-now" : ""), "data-day": k, "aria-pressed": String(CALP.sel === k), "aria-current": k === t0 ? "date" : null,
         "aria-label": `${dayLabel(k)}${k === t0 ? ", today" : ""}: ${ps.length ? countWords(ps) : "nothing planned"}`,
         onclick: () => { CALP.sel = k; calAgain(() => showEl(".r4pp-list")); } }, h("b", { text: String(d.getDate()) }), dots(ps)));
     }
     root.append(h("div", { class: "r4pp-month", role: "group", "aria-label": `${MONTH[CALP.m]} ${CALP.y}` }, ...cells));
     const inM = [...byDay.entries()].filter(([k]) => inMonth(k)).flatMap(([, ps]) => ps);
     const key = legend(inM); if (key) root.append(key);
+    const mvr = moveRow(); if (mvr) root.append(mvr);
     const ps = byDay.get(CALP.sel) || [];
     root.append(h("div", { class: "r4pp-list" }, ...(ps.length ? dayBlock(CALP.sel, ps)
       : [h("div", { class: "r4pp-dayh", "data-day": CALP.sel }, h("b", { text: dayLabel(CALP.sel) })), h("p", { class: "r4pp-none", text: inM.length ? NONE() + " on this day." : `${NONE()} in ${MONTH[CALP.m]}.` })])));

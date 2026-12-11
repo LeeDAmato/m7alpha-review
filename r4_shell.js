@@ -36,8 +36,8 @@
   if (window.R4 && window.R4.__shell) return;
   const PAGES = ["home", "content", "calendar"];
   // Release 3's pages: the address word -> r3Go's word, and the menu word -> the address word
-  const R3GO = { library: "lib", reports: "reports", tasks: "tasks", leads: "leads", brand: "brand", docs: "docs", documents: "docs" };
-  const LABEL = { Library: "library", Reports: "reports", Tasks: "tasks", Leads: "leads", Brand: "brand", Documents: "docs" };
+  const R3GO = { library: "lib", reports: "reports", ads: "ads", website: "website", tasks: "tasks", leads: "leads", brand: "brand", docs: "docs", documents: "docs" };
+  const LABEL = { Library: "library", Reports: "reports", Ads: "ads", Website: "website", Tasks: "tasks", Leads: "leads", Brand: "brand", Documents: "docs" };
   const st = { page: null, opts: {}, pendingR3: null, pendingOpen: null, booted: false, firstDraw: false, tries: 0, tasksN: null, tasksLoading: false };
   const q = () => new URLSearchParams(location.search);
   const on = () => { try { return !!(window.R4D && R4D.on()); } catch (e) { return false; } };
@@ -189,7 +189,7 @@
     }
     if (!page) {          // let go; { r3: "reports" } also says which Release 3 page the caller is about to open (for the address)
       st.page = null; st.opts = {}; try { if (S.r3page === "r4") S.r3page = null; } catch (e) {}
-      const back = { lib: "library", reports: "reports", tasks: "tasks", leads: "leads", brand: "brand", docs: "docs" }[String(opts.r3 || "")];
+      const back = { lib: "library", reports: "reports", ads: "ads", website: "website", tasks: "tasks", leads: "leads", brand: "brand", docs: "docs" }[String(opts.r3 || "")];
       if (back && !opts.fromHistory) setUrl({ page: back, row: null, open: null }, opts.replace ? "replace" : "push");
       return;
     }
@@ -327,6 +327,8 @@
     leads: SVG('<path d="M21 12.5h-5l-1.8 2.8h-4.4L8 12.5H3"/><path d="M6 5.5h12l3 7V18a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-5.5Z"/>'),
     brand: SVG('<path d="M12 3a9 9 0 0 0 0 18c1 0 1.6-.7 1.6-1.6 0-.5-.2-.8-.4-1.1-.3-.3-.4-.6-.4-1.1 0-.9.7-1.6 1.6-1.6h2A4.6 4.6 0 0 0 21 11c0-4.4-4-8-9-8Z"/><path d="M7.5 12h.01M9.5 7.8h.01M14.2 7.2h.01M17 10.8h.01" stroke-width="2.6"/>'),
     docs: SVG('<path d="M14.5 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7.5Z"/><path d="M14 3v4.5h5"/>'),
+    ads: SVG('<path d="M3.5 10v4a1 1 0 0 0 1 1H7l6 4V5L7 9H4.5a1 1 0 0 0-1 1Z"/><path d="M16.5 9a4 4 0 0 1 0 6M19 6.5a7.5 7.5 0 0 1 0 11"/>'),          // [merge, 11 Dec 2026] the Ads page
+    website: SVG('<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.3 2.4 3.5 5.2 3.5 8.5s-1.2 6.1-3.5 8.5c-2.3-2.4-3.5-5.2-3.5-8.5s1.2-6.1 3.5-8.5Z"/>'),          // [merge] the Website page
   };
   const ICON = (key) => (ICONS[key] ? el("i", { class: "r4-ico", "aria-hidden": "true", html: ICONS[key] }) : DOT());
   const ENV ='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5.5" width="17" height="13" rx="2"/><path d="m4 7 8 6 8-6"/></svg>';

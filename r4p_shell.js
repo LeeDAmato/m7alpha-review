@@ -101,6 +101,8 @@
     brand: SV('<path d="M12 3a9 9 0 0 0 0 18c1 0 1.6-.7 1.6-1.6 0-.5-.2-.8-.4-1.1-.3-.3-.4-.6-.4-1.1 0-.9.7-1.6 1.6-1.6h2A4.6 4.6 0 0 0 21 11c0-4.4-4-8-9-8Z"/><path d="M7.5 12h.01M9.5 7.8h.01M14.2 7.2h.01M17 10.8h.01" stroke-width="2.6"/>'),
     docs: SV('<path d="M14.5 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7.5Z"/><path d="M14 3v4.5h5"/>'),
     library: SV('<rect x="7" y="3" width="14" height="14" rx="2"/><circle cx="11.5" cy="7.5" r="1.6"/><path d="m21 13-3.2-3.2a1.5 1.5 0 0 0-2.1 0L10 15.5"/><path d="M4 7v11a3 3 0 0 0 3 3h11"/>'),
+    ads: SV('<path d="M3.5 10v4a1 1 0 0 0 1 1H7l6 4V5L7 9H4.5a1 1 0 0 0-1 1Z"/><path d="M16.5 9a4 4 0 0 1 0 6M19 6.5a7.5 7.5 0 0 1 0 11"/>'),          // [merge, 11 Dec 2026] the Ads page
+    website: SV('<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.3 2.4 3.5 5.2 3.5 8.5s-1.2 6.1-3.5 8.5c-2.3-2.4-3.5-5.2-3.5-8.5s1.2-6.1 3.5-8.5Z"/>'),          // [merge] the Website page
     moon: SV('<path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/>'),
     sun: SV('<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/>'),
     help: SV('<circle cx="12" cy="12" r="9"/><path d="M9.6 9.3a2.5 2.5 0 0 1 4.8 1c0 1.7-2.4 2.2-2.4 3.7"/><circle cx="12" cy="17.2" r=".6" fill="currentColor"/>'),
@@ -112,8 +114,8 @@
   };
   const ICON = (k) => el("i", { class: "r4ps-ic", "aria-hidden": "true", html: I[k] || I.docs });
   // Release 3's pages: the menu word -> the address word (as r4_shell.js), and the address word -> what R4.go knows
-  const LABEL = { Library: "library", Reports: "reports", Tasks: "tasks", Leads: "leads", Brand: "brand", Documents: "docs" };
-  const R3GO = ["library", "reports", "tasks", "leads", "brand", "docs", "documents"];
+  const LABEL = { Library: "library", Reports: "reports", Ads: "ads", Website: "website", Tasks: "tasks", Leads: "leads", Brand: "brand", Documents: "docs" };
+  const R3GO = ["library", "reports", "ads", "website", "tasks", "leads", "brand", "docs", "documents"];
   const MAIN = ["home", "content", "calendar"];
   const initials = (n) => String(n || "").trim().split(/\s+/).filter((w) => /^[\p{L}\p{N}]/u.test(w)).slice(0, 2).map((w) => [...w][0]).join("").toUpperCase() || "?";      // "Haven & Keys" -> HK
   // the initials circle: one dark colour per client name (always the same for a name), off-white letters (all over 6:1)

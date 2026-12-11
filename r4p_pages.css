@@ -204,3 +204,22 @@ body.r4 i.r4pp-dt { background: none; border: 1.5px solid var(--r4p-ink2); box-s
 body.r4 .r4pp-ev.r4pp-tkrow { min-height: 64px; }
 body.r4 .r4pp-tkic { width: 52px; height: 44px; flex: none; border-radius: 8px; display: grid; place-items: center; background: var(--r4p-inner); color: var(--r4p-ink2); }
 body.r4 .r4pp-tkic svg { width: 24px; height: 24px; }
+
+/* [11 Dec 2026, Lee: "click and hold, so I can reschedule a day quickly"] Moving a post on the phone's Calendar: hold a
+   post in the list, drag it to a day of the week strip (or of the month), let go. The marks themselves (r4p-mv*) are in
+   r4_pages.css; here only what the phone lays out differently. While a post is lifted the week strip stays in sight
+   under the header, so every day can be reached without scrolling. */
+@media (max-width: 900px) {
+  body.r4 .r4pp-mvrow { display: flex; align-items: center; gap: 10px; margin-top: 12px; }
+  body.r4 .r4pp-mvrow > span { flex: 1; min-width: 0; font-size: 13px; line-height: 1.3; color: var(--r4p-ink2); }
+  body.r4 .r4pp-mvrow .r4pp-mvbtn { flex: none; height: 44px; }
+  body.r4 .r4pp-mvbtn:focus-visible { outline: 2px solid var(--r4p-ink); outline-offset: 1px; }
+  body.r4.r4p-mving .r4pp-strip { position: sticky; top: calc(58px + env(safe-area-inset-top, 0px)); z-index: 40; padding: 6px 0; margin-bottom: -6px; background: var(--r4p-frame); box-shadow: 0 8px 10px -8px color-mix(in srgb, var(--r4p-ink) 30%, transparent); }
+  body.r4 .r4p-calendar .r4pp-wd.r4p-mvover, body.r4 .r4p-calendar .r4pp-md.r4p-mvover { background-color: var(--r4p-card); background-image: linear-gradient(var(--r4p-limew), var(--r4p-limew)); border-color: var(--r4p-ink); }
+  body.r4 .r4p-calendar .r4pp-wd.r4p-mvover small, body.r4 .r4p-calendar .r4pp-wd.r4p-mvover b, body.r4 .r4p-calendar .r4pp-md.r4p-mvover b { color: var(--r4p-ink); }
+  body.r4 .r4p-calendar .r4pp-dayh.r4p-mvover, body.r4 .r4p-calendar .r4pp-dayh.r4p-mvbad, body.r4 .r4p-calendar .r4pp-dayh.r4p-mvsame { outline-offset: 5px; border-radius: 6px; }
+  body.r4 .r4pp-ev .r4p-mvtag { display: inline; font-size: 12.5px; }
+  body.r4 .r4p-mvpop { width: min(330px, calc(100vw - 24px)); box-sizing: border-box; }
+  body.r4 .r4p-mvpop .r4p-mvin, body.r4 .r4p-mvpop .r4p-btn { height: 44px; }
+  body.r4 .r4p-mvpop .r4p-mvin { font-size: 16px; }
+}

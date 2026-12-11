@@ -119,7 +119,11 @@
   const capType = (t) => { const s = String(t || "").trim(); return TYPEFIX[s.toLowerCase()] || (s ? s.charAt(0).toUpperCase() + s.slice(1).replace(/_/g, " ") : s); };
   const typeOfW = (i) => { if (chk(i)) return "Our checks"; try { return capType(tileKind(i.kind, i.group_name, i.media || [], i.title) || workType(i) || "Post"); } catch (e) { return "Post"; } };
   const isArt = (i) => typeOfW(i) === "Article";
-  const dateOf = (i) => (i.scheduled_for || i.post_date || "").slice(0, 10) || null;
+  // [merge, 11 Dec 2026, lead's fix b] a booked piece's day is its Malta day (as item_move_day reads it); was the UTC date part
+  const maltaDay = (s) => { s = String(s || ""); if (s.length <= 10) return s.slice(0, 10); const d = new Date(s); if (isNaN(d)) return s.slice(0, 10);
+    const o = {}; new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Malta", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(d).forEach((x) => { o[x.type] = x.value; });
+    return `${o.year}-${o.month}-${o.day}`; };
+  const dateOf = (i) => (i.scheduled_for ? maltaDay(i.scheduled_for) : String(i.post_date || "").slice(0, 10)) || null;
   const PROMO = { organic: "Timeline post", promotional: "Advert", advert: "Advert", ad: "Advert", both: "Timeline post and advert" };
 
   // [2 Dec 2026] &stage=client (and the other stages) opens Content at that stage: the Internal workspace's links use it
@@ -155,9 +159,9 @@
   R4D.rowOf = function (id) { if (teamOn() && byId(id)) return null; return baseRowOf.apply(this, arguments); };
 
   // ---------- going between pages ----------
-  const R3TAB = { reports: "reports", tasks: "jobs", leads: "leads", brand: "brand", docs: "docs", documents: "docs", dashboard: "dashboard" };
-  const TABKEY = { reports: "reports", jobs: "tasks", leads: "leads", brand: "brand", docs: "docs" };
-  const isR3Tab = (t) => ["jobs", "docs", "reports", "leads", "brand", "dashboard"].includes(t);
+  const R3TAB = { reports: "reports", ads: "ads", website: "website", tasks: "jobs", leads: "leads", brand: "brand", docs: "docs", documents: "docs", dashboard: "dashboard" };
+  const TABKEY = { reports: "reports", ads: "ads", website: "website", jobs: "tasks", leads: "leads", brand: "brand", docs: "docs" };
+  const isR3Tab = (t) => ["jobs", "docs", "reports", "ads", "website", "leads", "brand", "dashboard"].includes(t);
   function tabTo(tab) {          // one of our Release 3 pages, in the new frame (the page's own setTab: it draws and remembers it)
     try { R4C.isOpen() && R4C.close({ quiet: true }); } catch (e) {}
     R4.page = null;
@@ -2074,6 +2078,8 @@
     leads: SVGI('<path d="M21 12.5h-5l-1.8 2.8h-4.4L8 12.5H3"/><path d="M6 5.5h12l3 7V18a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-5.5Z"/>'),
     brand: SVGI('<path d="M12 3a9 9 0 0 0 0 18c1 0 1.6-.7 1.6-1.6 0-.5-.2-.8-.4-1.1-.3-.3-.4-.6-.4-1.1 0-.9.7-1.6 1.6-1.6h2A4.6 4.6 0 0 0 21 11c0-4.4-4-8-9-8Z"/><path d="M7.5 12h.01M9.5 7.8h.01M14.2 7.2h.01M17 10.8h.01" stroke-width="2.6"/>'),
     docs: SVGI('<path d="M14.5 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7.5Z"/><path d="M14 3v4.5h5"/>'),
+    ads: SVGI('<path d="M3.5 10v4a1 1 0 0 0 1 1H7l6 4V5L7 9H4.5a1 1 0 0 0-1 1Z"/><path d="M16.5 9a4 4 0 0 1 0 6M19 6.5a7.5 7.5 0 0 1 0 11"/>'),
+    website: SVGI('<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.3 2.4 3.5 5.2 3.5 8.5s-1.2 6.1-3.5 8.5c-2.3-2.4-3.5-5.2-3.5-8.5s1.2-6.1 3.5-8.5Z"/>'),
     link: SVGI('<path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1 1"/><path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1-1"/>'),
     ask: SVGI('<path d="M20.5 12a8.5 8.5 0 0 1-12.6 7.4L3.5 20.5l1.1-4.4A8.5 8.5 0 1 1 20.5 12z"/><path d="M12 8.5v7M8.5 12h7"/>'),
     // [2 Dec 2026] the Internal workspace's menu
@@ -2099,6 +2105,8 @@
     const onR3 = (tab) => !R4.page && S.tab === tab;
     const items = [];
     if (has("reports")) items.push(mItem("reports", "Reports", onR3("reports"), () => go("reports")));
+    if (has("ads")) items.push(mItem("ads", "Ads", onR3("ads"), () => go("ads")));          // [merge, 11 Dec 2026] the Ads page (panel_campaigns.js)
+    if (has("website")) items.push(mItem("website", "Website", onR3("website"), () => go("website")));          // [merge] the Website page (panel_website.js)
     items.push(mItem("tasks", "Tasks", onR3("jobs"), () => go("tasks")));
     if (has("leads")) items.push(mItem("leads", "Leads", onR3("leads"), () => go("leads")));
     if (has("brand")) items.push(mItem("brand", "Brand", onR3("brand"), () => go("brand")));

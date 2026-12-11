@@ -469,3 +469,45 @@ body.r4 .r4p-ev:hover { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--r
 body.r4 .r4p-ev:focus-visible { outline: 2px solid var(--r4p-ink); outline-offset: 1px; }
 body.r4 .r4p-ev .r4p-chip { background: none !important; padding: 0; height: auto; line-height: 1.25; font-size: 11px; font-weight: 700; border-radius: 0; }
 body.r4 .r4p-ev .r4p-evpic { border-radius: 5px; }
+
+/* [11 Dec 2026, Lee: "click and hold, so I can reschedule a day quickly"] Moving a post to another day on the Calendar
+   (r4_pages.js, "move a post to another day"). r4p-mv*: the lifted copy and its small label, the day under it, the days
+   that cannot take it, the "Moving..." mark on a post, and the "Move a post" button and box. The same marks serve the
+   phone's Calendar (r4p_pages.css adds only its own layout). Colours are the page's own (--r4p-*), day and night. */
+body.r4 .r4p-calendar .r4p-ev, body.r4 .r4p-dayp .r4p-ev, body.r4 .r4p-calendar .r4pp-ev { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+body.r4 .r4p-calendar .r4p-ev img, body.r4 .r4p-dayp .r4p-ev img, body.r4 .r4p-calendar .r4pp-ev img { -webkit-user-drag: none; }
+body.r4.r4p-mving, body.r4.r4p-mving * { cursor: grabbing !important; }
+body.r4.r4p-mving { -webkit-user-select: none; user-select: none; }
+body.r4 .r4p.r4p-mvwrap { position: fixed; z-index: 500; left: 0; top: 0; padding: 0; margin: 0; pointer-events: none; }
+body.r4 .r4p-mvwrap .r4p-mvghost { display: block; box-sizing: border-box; pointer-events: none; opacity: .97; box-shadow: var(--r4p-popsh); transform: rotate(-1.5deg) scale(1.03); transform-origin: 30% 40%; }
+body.r4 .r4p-mvwrap.r4p-mvtouch .r4p-mvghost { transform: rotate(-1deg); opacity: .9; }
+body.r4 .r4p-mvto { position: fixed; z-index: 501; left: 0; top: 0; pointer-events: none; padding: 4px 9px; border-radius: 8px; font-family: var(--r4-font, Inter, system-ui, -apple-system, "Segoe UI", sans-serif);
+  font-size: 12px; font-weight: 700; line-height: 1.3; white-space: nowrap; background: var(--r4p-btn); color: var(--r4p-btnink); box-shadow: var(--r4p-shadow); }
+body.r4 .r4p-mvto[hidden] { display: none; }
+body.r4 .r4p-mvto.r4p-mvnope { background: var(--r4p-chg-bg); color: var(--r4p-chg); }
+body.r4 .r4p-mvsrc { opacity: .32; }
+body.r4 .r4p-calendar [data-day].r4p-mvsame { outline: 1.5px dashed var(--r4p-lab); outline-offset: -4px; }
+body.r4 .r4p-calendar [data-day].r4p-mvno { background-image: repeating-linear-gradient(135deg, transparent 0 7px, color-mix(in srgb, var(--r4p-ink) 7%, transparent) 7px 8.5px); }
+body.r4 .r4p-calendar [data-day].r4p-mvno > * { opacity: .5; }
+body.r4 .r4p-calendar [data-day].r4p-mvover { outline: 2px solid var(--r4p-ink); outline-offset: -2px; background-color: var(--r4p-limew); }
+body.r4 .r4p-calendar [data-day].r4p-mvbad { outline: 2px solid var(--r4p-dot-chg); outline-offset: -2px; }
+body.r4 .r4p-mvnav { outline: 2px solid var(--r4p-ink); outline-offset: 2px; }
+body.r4 .r4p-evmv { opacity: .78; }
+body.r4 .r4p-mvtag { display: block; font-size: 11px; font-weight: 700; line-height: 1.25; color: var(--r4p-ink2); animation: r4p-mvpulse .9s ease-in-out infinite alternate; }
+@keyframes r4p-mvpulse { from { opacity: 1; } to { opacity: .45; } }
+@media (prefers-reduced-motion: reduce) { body.r4 .r4p-mvtag { animation: none; } body.r4 .r4p-mvwrap .r4p-mvghost { transform: none; } }
+/* "Move a post" in the options column, and its box */
+body.r4 .r4p-mvbtn { width: 100%; min-height: 32px; padding: 5px 6px; border-radius: 10px; border: 1px solid var(--r4p-line); background: var(--r4p-card); font-weight: 600; font-size: 13px; line-height: 1.2; text-align: center; }
+body.r4 .r4p-mvbtn:hover { border-color: var(--r4p-ink2); }
+body.r4 .r4p-mvbtn:focus-visible, body.r4 .r4p-mvin:focus-visible { outline: 2px solid var(--r4p-ink); outline-offset: 1px; }
+body.r4 .r4p-mvhint { font-size: 11.5px; line-height: 1.3; color: var(--r4p-lab); text-wrap: balance; }
+body.r4 .r4p-mvpop { gap: 7px; }
+body.r4 .r4p-mvlab { font-size: 12px; font-weight: 700; color: var(--r4p-lab); margin-top: 4px; }
+body.r4 .r4p-mvin { width: 100%; min-width: 0; height: 40px; box-sizing: border-box; padding: 0 10px; border-radius: 10px; border: 1px solid var(--r4p-line); background: var(--r4p-card); color: var(--r4p-ink); font: inherit; font-size: 14px; color-scheme: light; }
+body.r4.night .r4p-mvin { color-scheme: dark; }
+body.r4 .r4p-mvmsg { margin: 0; min-height: 18px; font-size: 12.5px; font-weight: 600; color: var(--r4p-chg); }
+body.r4 .r4p-mvmsg:empty { min-height: 0; }
+body.r4 .r4p-mvpop .r4p-popb { display: flex; gap: 8px; margin-top: 4px; }
+@media (max-width: 1099px) {
+  body.r4 .r4p-mvbtn { width: auto; padding: 5px 12px; }
+}

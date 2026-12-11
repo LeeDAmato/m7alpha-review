@@ -1,0 +1,117 @@
+/* Client Studio: Ads (builder C, 11 Dec 2026). Every selector starts with .ad-q (the contract's ad- prefix plus a q:
+   advert blockers hide common class names such as "ad-card", so none of those are used). No pure white or pure black:
+   off-white #FAF9F6, cream #F4F1EC, ink var(--ink) #111214. Night: page #181818, raised #212124 / #2a2a2e, words #F4F1EC.
+   The look follows the Reports page (panel_reports.css): same cards, figures and one-colour column chart. */
+.ad-qpage { --adq-card: #FAF9F6; --adq-raise: #F4F1EC; --adq-edge: var(--line, #dfe6e6); --adq-ink: var(--ink, #111214); --adq-ink2: var(--ink-2, #4a5557);
+  --adq-ink3: var(--ink-3, #6b7577); --adq-bar: #008a9c; --adq-good: #1f6f4a; --adq-bad: #8a3b12;
+  --adq-run-bg: #d6efe2; --adq-run-ink: #175c3c; --adq-sch-bg: #fbe7c6; --adq-sch-ink: #6b3d00; --adq-off-bg: #e9e6df; --adq-off-ink: #4a5557;
+  max-width: 1120px; margin: 0 auto; padding: 8px 24px 64px; color: var(--adq-ink); font-family: var(--font, "Plus Jakarta Sans", "Segoe UI", system-ui, sans-serif); }
+.ad-qpage .ad-qhead { padding: 12px 0 4px; }
+.ad-qpage .ad-qh1 { margin: 0; font-size: 32px; line-height: 1.08; font-weight: 800; letter-spacing: -0.01em; }
+.ad-qpage .ad-qh2 { margin: 0 0 10px; font-size: 22px; line-height: 1.15; font-weight: 800; }
+.ad-qpage .ad-qh3 { margin: 0; font-size: 18px; line-height: 1.25; font-weight: 750; overflow-wrap: anywhere; }
+.ad-qpage .ad-qsub { margin: 14px 2px 0; font-size: 15px; font-weight: 800; color: var(--adq-ink2); }
+.ad-qpage .ad-qlede { margin: 4px 0 14px; color: var(--adq-ink2); font-size: 15px; }
+.ad-qpage .ad-qhow { margin: 14px 2px 0; color: var(--adq-ink2); font-size: 14px; max-width: 78ch; }
+.ad-qpage .ad-qmeta { margin: 4px 0 0; color: var(--adq-ink3); font-size: 13.5px; overflow-wrap: anywhere; }
+.ad-qpage .ad-qmuted { color: var(--adq-ink3); }
+.ad-qpage .ad-qkicker { font-size: 11.5px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--teal-d, #2c6a72); }
+.ad-qpage .ad-qfresh { margin: 10px 2px 0; font-size: 12.5px; color: var(--adq-ink3); }
+.ad-qpage .ad-qloading, .ad-qpage .ad-qlocked { padding: 32px 0; color: var(--adq-ink2); }
+.ad-qpage .ad-qlocked .ad-qh1 { margin-bottom: 8px; color: var(--adq-ink); }
+
+.ad-qpage .ad-qsec { padding: 18px 0 10px; }
+.ad-qpage .ad-qstack { display: grid; gap: 14px; }
+.ad-qpage .ad-qcard { background: var(--adq-card); border: 1px solid var(--adq-edge); border-radius: 22px; padding: 20px 22px; }
+.ad-qpage .ad-qempty { color: var(--adq-ink2); }
+.ad-qpage .ad-qoff { border-style: dashed; }
+.ad-qpage .ad-qcamp-top, .ad-qpage .ad-qset-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+
+/* status: always a word, the colour only helps */
+.ad-qpage .ad-qpill { display: inline-block; flex: none; white-space: nowrap; border-radius: 999px; padding: 3px 11px; font-size: 12.5px; font-weight: 800; border: 1px solid transparent; }
+.ad-qpage .ad-qrunning { background: var(--adq-run-bg); color: var(--adq-run-ink); }
+.ad-qpage .ad-qscheduled { background: var(--adq-sch-bg); color: var(--adq-sch-ink); }
+.ad-qpage .ad-qpaused { background: var(--adq-off-bg); color: var(--adq-off-ink); }
+.ad-qpage .ad-qended { background: transparent; color: var(--adq-ink3); border-color: var(--adq-edge); }
+
+/* figures */
+.ad-qpage .ad-qfigs { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-top: 14px; }
+.ad-qpage .ad-qfig { background: var(--adq-raise); border-radius: 18px; padding: 14px 16px; min-width: 0; }
+.ad-qpage .ad-qtop .ad-qfig { background: var(--adq-card); border: 1px solid var(--adq-edge); }
+.ad-qpage .ad-qtop { margin-top: 0; }
+.ad-qpage .ad-qempty + .ad-qtop { margin-top: 12px; }
+.ad-qpage .ad-qfig-v { font-size: 26px; line-height: 1.05; font-weight: 800; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.ad-qpage .ad-qfig-l { margin-top: 4px; font-size: 13.5px; color: var(--adq-ink2); font-weight: 600; }
+.ad-qpage .ad-qfig-c { margin-top: 6px; font-size: 12.5px; color: var(--adq-ink2); }
+.ad-qpage .ad-qfig-c.ad-qgood { color: var(--adq-good); }
+.ad-qpage .ad-qfig-c.ad-qbad { color: var(--adq-bad); }
+.ad-qpage .ad-qfig-s { margin-top: 4px; font-size: 12.5px; color: var(--adq-ink3); }
+.ad-qpage .ad-qmonth { margin: 12px 2px 0; font-size: 13.5px; color: var(--adq-ink2); }
+
+/* the one small chart per campaign: one colour, thin columns, a hairline base */
+.ad-qpage .ad-qchart { margin: 18px 0 0; }
+.ad-qpage .ad-qchart-t { font-size: 13.5px; color: var(--adq-ink2); margin-bottom: 8px; }
+.ad-qpage .ad-qchart-t b { color: var(--adq-ink); }
+.ad-qpage .ad-qchart-box { position: relative; }
+.ad-qpage .ad-qcols { display: flex; align-items: flex-end; gap: 2px; height: 110px; border-bottom: 1px solid var(--adq-edge); }
+.ad-qpage .ad-qcol { flex: 1 1 0; height: 100%; display: flex; align-items: flex-end; justify-content: center; cursor: pointer; }
+.ad-qpage .ad-qbar { width: 100%; max-width: 24px; background: var(--adq-bar); border-radius: 4px 4px 0 0; }
+.ad-qpage .ad-qcol.ad-qon .ad-qbar { opacity: .7; }
+.ad-qpage .ad-qchart-x { display: flex; justify-content: space-between; font-size: 12px; color: var(--adq-ink3); margin-top: 4px; }
+.ad-qpage .ad-qtip { position: absolute; top: -6px; transform: translate(-50%, -100%); background: var(--adq-ink); color: #FAF9F6; font-size: 12.5px; font-weight: 600;
+  padding: 6px 10px; border-radius: 10px; white-space: nowrap; pointer-events: none; }
+.ad-qpage .ad-qsr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); border: 0; white-space: nowrap; }
+
+/* ad sets and their ads */
+.ad-qpage .ad-qopen { margin-top: 14px; }
+.ad-qpage .ad-qopen > summary, .ad-qpage .ad-qmore > summary { cursor: pointer; font-weight: 700; color: var(--teal-d, #2c6a72); padding: 6px 0; }
+.ad-qpage .ad-qsets { display: grid; gap: 12px; margin-top: 8px; }
+.ad-qpage .ad-qset { padding: 14px 16px; border-radius: 18px; background: var(--adq-raise); min-width: 0; }
+.ad-qpage .ad-qset-n { margin: 0; font-size: 15.5px; font-weight: 750; overflow-wrap: anywhere; }
+.ad-qpage .ad-qset-n .ad-qkicker { display: block; margin-bottom: 2px; }
+.ad-qpage .ad-qmore { margin-top: 8px; }
+.ad-qpage .ad-qads { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; margin-top: 12px; }
+.ad-qpage .ad-qad { background: var(--adq-card); border: 1px solid var(--adq-edge); border-radius: 16px; overflow: hidden; display: flex; flex-direction: column; min-width: 0; }
+.ad-qpage .ad-qad[data-status="paused"] .ad-qpic, .ad-qpage .ad-qad[data-status="ended"] .ad-qpic { opacity: .72; }
+.ad-qpage .ad-qpic { position: relative; aspect-ratio: 1 / 1; background: var(--adq-raise); }
+.ad-qpage .ad-qimg { width: 100%; height: 100%; object-fit: cover; display: block; }
+.ad-qpage .ad-qnopic { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; color: var(--adq-ink3); font-size: 13px; font-weight: 700; border-bottom: 1px solid var(--adq-edge); }
+.ad-qpage .ad-qkind { position: absolute; left: 8px; bottom: 8px; background: rgba(17, 18, 20, .78); color: #FAF9F6; border-radius: 999px; padding: 2px 9px; font-size: 11.5px; font-weight: 700; }
+.ad-qpage .ad-qad-b { padding: 10px 12px 12px; display: grid; gap: 4px; align-content: start; }
+.ad-qpage .ad-qad-top { display: flex; }
+.ad-qpage .ad-qad-t { margin: 2px 0 0; font-size: 14.5px; line-height: 1.3; font-weight: 750; overflow-wrap: anywhere; }
+.ad-qpage .ad-qad-w { margin: 0; font-size: 13px; line-height: 1.4; color: var(--adq-ink2); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.ad-qpage .ad-qad-n { margin: 2px 0 0; font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.ad-qpage .ad-qad-n.ad-qmuted { font-weight: 600; }
+.ad-qpage .ad-qteamline { margin: 2px 0 0; font-size: 12px; color: var(--adq-ink3); border-top: 1px dashed var(--adq-edge); padding-top: 4px; overflow-wrap: anywhere; }
+
+/* our team only */
+.ad-qpage .ad-qteam { display: flex; align-items: center; justify-content: space-between; gap: 10px 14px; flex-wrap: wrap; margin: 8px 0 4px;
+  padding: 12px 16px; border-radius: 18px; border: 1px dashed var(--teal, #479aa4); background: rgba(71, 154, 164, .08); }
+.ad-qpage .ad-qteam-t { margin: 0; font-size: 14px; color: var(--adq-ink2); flex: 1 1 420px; }
+.ad-qpage .ad-qwarn { flex-basis: 100%; color: var(--adq-bad); font-weight: 700; }
+.ad-qpage .ad-qbtn { border: 1px solid var(--teal-d, #2c6a72); background: #FAF9F6; color: var(--teal-d, #2c6a72); border-radius: 999px; padding: 7px 14px; font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
+
+/* phone: one column, two ads side by side */
+@media (max-width: 640px) {
+  .ad-qpage { padding: 4px 16px 96px; }
+  .ad-qpage .ad-qh1 { font-size: 28px; }
+  .ad-qpage .ad-qcard { padding: 16px; border-radius: 20px; }
+  .ad-qpage .ad-qfigs { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .ad-qpage .ad-qfig { padding: 12px; }
+  .ad-qpage .ad-qfig-v { font-size: 22px; }
+  .ad-qpage .ad-qset { padding: 12px; }
+  .ad-qpage .ad-qads { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .ad-qpage .ad-qad-b { padding: 8px 10px 10px; }
+  .ad-qpage .ad-qcols { height: 90px; gap: 1px; }
+}
+
+/* night */
+body.night .ad-qpage { --adq-card: #212124; --adq-raise: #2a2a2e; --adq-edge: rgba(244, 241, 236, .08); --adq-ink: #F4F1EC; --adq-ink2: rgba(244, 241, 236, .78);
+  --adq-ink3: rgba(244, 241, 236, .6); --adq-bar: #2aa592; --adq-good: #8fd6b3; --adq-bad: #f0b08a;
+  --adq-run-bg: #1d4634; --adq-run-ink: #a9e3c6; --adq-sch-bg: #4a3415; --adq-sch-ink: #f7d9a8; --adq-off-bg: #3a3a3f; --adq-off-ink: rgba(244, 241, 236, .82); }
+body.night .ad-qpage .ad-qkicker, body.night .ad-qpage .ad-qopen > summary, body.night .ad-qpage .ad-qmore > summary { color: #7fcfd8; }
+body.night .ad-qpage .ad-qtip { background: #F4F1EC; color: #111214; }
+body.night .ad-qpage .ad-qad { background: #212124; }
+body.night .ad-qpage .ad-qbtn { background: #2a2a2e; color: #7fcfd8; border-color: #7fcfd8; }
+body.night .ad-qpage .ad-qteam { background: rgba(71, 154, 164, .12); }
