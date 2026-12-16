@@ -294,3 +294,20 @@ body.r4 .r4c-caphint { margin: 8px 0 10px; font-size: 12.5px; line-height: 1.4; 
 body.r4 .r4c-capsent { margin: 0 0 6px; font-size: 12.5px; font-weight: 600; color: var(--c-ink2); }
 body.r4 .r4c-dim { color: var(--c-ink2); }
 @media (pointer: coarse) { body.r4 .r4c-pen { width: 42px; height: 42px; top: 4px; right: 5px; } }
+
+body.r4 .r4c-head .m7-doc-expand{flex:none;white-space:nowrap;gap:6px}
+body.r4 .r4c-head .m7-doc-expand .r4c-ic svg{height:18px;width:18px}
+@media(max-width:1110px){
+  body.r4 .r4c-head .m7-doc-expand-label{display:none}
+  body.r4 .r4c-head button.r4c-btn.m7-doc-expand{width:36px;padding:0;justify-content:center}
+}
+@media(max-width:900px){
+  body.r4 .r4c-m-card .r4c-head button.r4c-btn.m7-doc-expand{order:4;flex:none;width:44px;height:44px;padding:0;border-radius:12px}
+  body.r4 .r4c-m-card .r4c-head:has(.m7-doc-expand) .r4c-dlbtn{order:5}
+}
+@media(max-width:570px){
+  body.r4 .r4c-m-card .r4c-head:has(.m7-doc-expand) .r4c-dlbtn{padding:0;width:44px;justify-content:center;font-size:0;gap:0}
+  body.r4 .r4c-m-card .r4c-head:has(.m7-doc-expand) .r4c-dlbtn span:not(.r4c-ic){display:none}
+  body.r4 .r4c-m-card .r4c-card>.r4c-head:has(.m7-doc-expand){gap:4px;padding-inline:6px}
+}
+

@@ -65,7 +65,7 @@
   const blocked = () => {
     const modal = document.getElementById("modal");
     if (modal && !modal.hidden) return true;
-    if (document.querySelector(".dc-reader, .zoom")) return true;
+    if (document.querySelector(".dc-reader, .zoom, dialog.dc-full-dialog[open]")) return true;
     const mb = document.getElementById("r3msgbox"); if (mb && !mb.hidden && mb.contains(document.activeElement)) return true;
     return false;
   };
@@ -301,7 +301,7 @@
     const left = E("div", { class: "r4c-hl" }, E("div", { class: "r4c-chips" }, chip(typeLabel(p, shape), "type"), stChip),
       E("h2", { class: "r4c-title", id: "r4c-title", text: cleanTitle(p.title) }));
     const right = E("div", { class: "r4c-hr" });
-    if (shape === "doc") { const dl = docDownload(p); if (dl) right.append(dl); }
+    if (shape === "doc") { const expand = docFullView(p); if (expand) right.append(expand); const dl = docDownload(p); if (dl) right.append(dl); }
     const nav = navGroup(p); if (nav) right.append(nav);
     right.append(closeBtn());
     return E("header", { class: "r4c-head" }, left, right);
@@ -926,6 +926,64 @@
   // ---------- documents (our own pages, drawn by the document plug-in itself) ----------
   const docQ = (p) => { const d = p.panel && p.panel.c.data; return d && d.walkthrough && d.walkthrough.question && d.walkthrough.question.text ? d.walkthrough.question : null; };
   const docPages = (p) => ((p.panel && p.panel.c.data && p.panel.c.data.pages) || []).filter((x) => x && x.path);
+  // Expand in place. The source review stays mounted and keeps its page and draft.
+  function docFullView(p) {
+    const c=p?.panel?.c;
+    if (!c?.id || typeof window.M7Docs?.fullView!=="function" ||
+        !(c.kind==="document" || p.panel?.p?.name==="docs") ||
+        !(c.data?.pages?.length || c.data?.walkthrough?.slides?.length || c.data?.file_path)) return null;
+    const side=C.mode==="side";
+    const d=Object.assign({},c.data||{},{id:c.id,title:c.title,waiting:c.waiting,note:c.note,answer_by:c.answer_by});
+    const same=()=>{
+      if (!button.isConnected || C.busy || C.end || C.id!==p.id || (side?C.mode!=="side":C.shape!=="doc")) return false;
+      const active=cur()?.panel?.c;
+      return active?.id===c.id && active.data?.version===d.version && active.data?.file_path===d.file_path;
+    };
+    function onReview(payload) {
+      // A choice goes into the editable comment. No action button is pressed.
+      if (side || !same() || typeof TEAM!=="undefined" && TEAM.on || PCTX.team || !C.docDraft || !C.refs.dta?.isConnected) return false;
+      const ta=C.refs.dta, draft=C.docDraft;
+      const lines=[];
+      const choice=String(payload?.choice||'').trim();
+      if (choice && !(d.walkthrough?.question?.choices||[]).some(opt=>opt.label===choice)) return false;
+      if (choice) lines.push('My preference is “'+choice+'”'+(payload.box?' · '+payload.box:''));
+      if (payload?.comment) lines.push(payload.comment);
+      for (const [label,map] of [['Page',payload?.pages],['Slide',payload?.slides]]) {
+        for (const [n,t] of Object.entries(map||{})) if (/^[1-9][0-9]*$/.test(n) && String(t).trim())
+          lines.push(label+' '+n+' · '+String(t).trim());
+      }
+      const add=lines.join('\n');
+      if (add && docText().length+add.length+Number(!!docText()) > (ta.maxLength>0?ta.maxLength:4000)) return false;
+      if (add) {
+        draft.all=[draft.all,add].filter(Boolean).join('\n');
+        C.scope="all";
+        ta.value=draft.all;
+        ta.classList.remove("r4c-need");
+        syncDoc();
+      }
+      requestAnimationFrame(()=>{
+        if (!same() || C.refs.dta!==ta || C.docDraft!==draft) return;
+        if (ta.closest('.r4p-sheet') && window.R4PC?.openSheet) {
+          window.R4PC.openSheet("comment");
+          ta.dispatchEvent(new Event('input',{bubbles:true}));
+          return;
+        }
+        ta.focus({preventScroll:true});ta.scrollIntoView?.({block:"nearest"});
+      });
+      return true;
+    }
+    const button=E("button",{type:"button",class:"r4c-btn r4c-sm m7-doc-expand",
+      title:"Full screen","aria-label":"View document in full screen","aria-haspopup":"dialog",
+      onclick:async()=>{
+        if (!same() || document.querySelector("dialog.dc-full-dialog[open]")) return;
+        const mode=(!side&&C.docUnit==="Slide" || !d.pages?.length)?"slide":"page";
+        try { await window.M7Docs.fullView(d,PCTX,button,c,{page:side?1:docCur(),mode,onReview:side?undefined:onReview}); }
+        catch { if(button.isConnected)say("Full screen could not open. You can continue here.","err"); }
+      }},ic('<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8V3h5m4 0h5v5M3 12v5h5m4 0h5v-5"/></svg>'),
+      E("span",{class:"m7-doc-expand-label",text:"Full screen"}));
+    return button;
+  }
+
   function docDownload(p) {
     const d = p.panel.c.data || {};
     if (!d.file_path) return null;
@@ -1218,7 +1276,7 @@
     const status = keepStatus && C.card.querySelector(".r4c-status") ? C.card.querySelector(".r4c-status").cloneNode(true) : null;
     C.card.replaceChildren(
       E("header", { class: "r4c-head" }, E("div", { class: "r4c-hl" }, E("div", { class: "r4c-chips" }, chip(typeLabel(p, shape), "type"), chip(stText, st[1])),
-        E("h2", { class: "r4c-title", id: "r4c-title", text: cleanTitle(p.title) })), E("div", { class: "r4c-hr" }, closeBtn())),
+        E("h2", { class: "r4c-title", id: "r4c-title", text: cleanTitle(p.title) })), E("div", { class: "r4c-hr" }, docFullView(p), closeBtn())),
       ...(() => {
         const sb = E("div", { class: "r4c-sbody" }, E("div", { class: "r4c-wash t-" + tone, role: "status" }, line), big && !wide ? big : null,
           pic || det ? E("div", { class: "r4c-sgrid" + (pic ? "" : " nopic") }, pic, det) : null, emSide && !big ? emSide.el : null, big && shape === "article" && wide ? null : captionBox(p), actBox);

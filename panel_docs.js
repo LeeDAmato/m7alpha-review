@@ -107,7 +107,7 @@
         h("button", { class: "dc-round", type: "button", "aria-label": "Smaller", onclick: () => setZoom(zoom - 0.25) }, icon(ctx, "minus")),
         zl,
         h("button", { class: "dc-round", type: "button", "aria-label": "Bigger", onclick: () => setZoom(zoom + 0.25) }, icon(ctx, "plus")),
-        dl,
+        fullButton(doc,ctx,null,()=>({mode:'page',page:visibleDocumentPage(body)})), dl,
         h("button", { class: "dc-round dc-close", type: "button", "aria-label": "Close", onclick: () => close() }, icon(ctx, "x"))));
     const foot = !opts.noFoot && !hasWalk(doc) && doc.ask === "answer" && doc.waiting && isVisitor(ctx) ? answerBox(doc, ctx, () => close()) : null;    // a walk-through answers on its own card (part 30)
     const full = fullLink(ctx, doc);
@@ -194,15 +194,59 @@
   const TBOX = new Map();              // last list per side, client and document: a redraw fills at once (no flicker)
   const lastSince = (doc, since) => { const a = (doc.answers || []).filter((x) => !since || !x.created_at || x.created_at >= since); return a.length ? a[a.length - 1] : null; };
   const askedSince = (doc, card) => doc.ask_client_at || (card && card.created_at) || null;
-  function docLinkFor(ctx, id) {
-    let base = ""; try { base = typeof CLIENT_URL !== "undefined" && CLIENT_URL ? CLIENT_URL : location.origin + location.pathname; } catch (e) { base = location.origin + location.pathname; }
-    return base + "?c=" + encodeURIComponent(ctx.code) + "&open=" + encodeURIComponent("pc-document-" + id);
-  }
-  async function copyDocLink(ctx, id, b) {
-    const u = docLinkFor(ctx, id); let ok = false;
-    try { ok = typeof copyText === "function" ? await copyText(u) : (await navigator.clipboard.writeText(u), true); } catch (x) { ok = false; }
-    ctx.toast(ok ? "Link copied. It opens this document for them." : "Copy this link: " + u);
-    if (ok && b) { b.textContent = "Link copied"; setTimeout(() => { if (b.isConnected) b.textContent = "Copy link"; }, 2500); }
+
+  // Issue one version-bound capability only in the signed-in owner's interface.
+  // Never synthesize a broad Studio URL or display a token in notices or errors.
+  const linkOperations = new Set();
+  function documentLinks(ctx, doc) {
+    const owner = () => ctx.team && typeof TEAM !== 'undefined' && TEAM.on === true &&
+      TEAM.owner === true && !TEAM.client;
+    if (!owner() || !doc || doc.hidden_at || !(doc.shared_at || doc.waiting) ||
+        !Number.isInteger(doc.version) || doc.version < 1 || !doc.id) return null;
+    const h = ctx.h, id = doc.id, version = doc.version, client = ctx.code;
+    const key = id + '/' + version;
+    const button = (label, cls, title, action) => h('button', { type:'button',
+      class:'dc-btn dc-ghost ' + cls, title, onclick:action }, label);
+    const copy = button('Copy link', 'dc-copylink', 'Only this version of this document', () => run(false));
+    const revoke = button('Revoke link', 'dc-revokelink', 'Stop this document link from working', () => run(true));
+    const actions = h('div', {class:'dc-row dc-wrap dc-safe-links'}, copy, revoke);
+    const current = () => owner() && actions.isConnected && ctx.code === client &&
+      doc.id === id && doc.version === version && !doc.hidden_at && !!(doc.shared_at || doc.waiting);
+    async function run(remove) {
+      if (!current() || linkOperations.has(key)) return;
+      linkOperations.add(key);
+      copy.disabled = revoke.disabled = true;
+      try {
+        if (remove && (!ctx.confirm || !(await ctx.confirm('Revoke this link for version ' + version +
+          ' of “' + doc.title + '”? This leaves the document on its existing Studio pages.', 'Revoke link')))) return;
+        if (!current()) return;
+        const result = await ctx.rpc(remove ? 'document_link_revoke' : 'document_link_issue',
+          {p_doc:id, p_version:version});
+        if (!current()) return;
+        if (!result?.ok || result.error) throw Error();
+        if (remove) {
+          ctx.toast('Document link revoked.');
+          return;
+        }
+        if (result.document_id !== id || result.version !== version ||
+            (doc.client_id && result.client_id !== doc.client_id) ||
+            typeof result.token !== 'string' || !/^[a-f0-9]{64}$/.test(result.token)) throw Error();
+        try {
+          await navigator.clipboard.writeText('https://studio.m7alpha.com/document.html#doc=' + result.token);
+        } catch {
+          if (current()) ctx.toast('Allow clipboard access and choose Copy link again.');
+          return;
+        }
+        if (current()) ctx.toast('Copied a link to this document only.');
+      } catch {
+        if (current()) ctx.toast(remove ? 'Revocation unconfirmed. Check this document before sharing.' :
+          'No link copied. Refresh Documents and check the version and visibility.');
+      } finally {
+        linkOperations.delete(key);
+        copy.disabled = revoke.disabled = false;
+      }
+    }
+    return actions;
   }
   const dueText = (d) => { if (!d) return ""; const t = new Date(d + "T12:00:00"); return isNaN(t) ? "" : ((new Date(d + "T23:59:59") < new Date() ? "Was due " : "Due ") + day(d + "T12:00:00")).replace(/ /g, " "); };      // kept on one line
   function taskBox(doc, ctx, card, opts) {
@@ -261,7 +305,7 @@
       list = list || [];
       const own = team && doc.ask && doc.ask !== "none" ? (() => {      // ours: the document's own "Review this document" card
         const last = lastSince(doc, since), chg = last && last.decision === "comment";
-        const st = doc.waiting ? ["Waiting for them", "wait"] : chg ? ["Changes asked", "chg"] : doc.ask === "read" ? ["Read", "done"] : last ? ["Approved", "done"] : ["Answered", "done"];
+        const st = doc.waiting ? ["Waiting for them", "wait"] : chg ? ["Changes asked", "chg"] : doc.ask === "read" ? ["Read", "done"] : last?.decision === "approve" ? ["Approved", "done"] : ["Answered", "done"];
         return h("div", { class: "dc-trow" }, h("div", { class: "dc-tline" }, h("span", { class: "dc-tshape", text: SHAPE.answer }), h("span", { class: "dc-tstate dc-ts-" + st[1], text: st[0] })),
           h("p", { class: "dc-ttitle" }, doc.ask === "answer" ? "Asked for an answer" : "Asked to read it", doc.answer_by ? h("span", { class: "dc-tdue", text: " · " + dueText(doc.answer_by) }) : null));
       })() : null;
@@ -272,7 +316,7 @@
       box.replaceChildren(...[h("h4", { class: "dc-th", text: list.length + (own ? 1 : 0) > 1 ? "Tasks" : "Task" }), ...(own ? [own] : []), ...list.map((t) => row(t, !!own)),
         !list.length && !own && team ? h("p", { class: "dc-hint", text: "No task yet. On the Documents page, \u201cSend to client as a task\u201d makes one." }) : null,
         old ? h("p", { class: "dc-hint", text: "Until the database update (part 44): any answer, a comment too, ticks a task tied to this document." }) : null,
-        team && canLink ? h("div", { class: "dc-row dc-wrap" }, h("button", { type: "button", class: "dc-btn dc-ghost dc-copylink", title: "A link that opens this document for them", onclick: (e) => copyDocLink(ctx, doc.id, e.currentTarget) }, "Copy link")) : null].filter(Boolean));
+        team && canLink ? documentLinks(ctx, doc) : null].filter(Boolean));
     }
     function go(fresh) {
       if (!T || typeof T.forDoc !== "function") { fill([]); return; }
@@ -430,11 +474,8 @@
       // [join-up C2] "Changes asked": their last answer since it was sent is a comment (Lee: not done; we see "changes asked")
       const chg = d.ask_client_at && !d.waiting && (lastSince(d, d.ask_client_at) || {}).decision === "comment";
       const state = d.hidden_at ? "Taken off their pages" : !d.shared_at && !d.waiting ? "Not shown to them yet" : d.waiting ? "A task on their Home page, waiting for them" : chg ? "Changes asked (they sent a comment)" : d.ask_client_at ? "Task done" : "On their Documents page";
-      // [A5] "Copy link": the client's shared address with this document open (never a sign-in token). [join-up C2] also for a
-      // document that is only shown (a guide): the link then opens it in the reader on their page.
       const shown = !!(d.shared_at && !d.hidden_at);
-      const copyBtn = d.waiting || shown ? h("button", { class: "dc-btn dc-ghost dc-copylink", type: "button", title: d.waiting ? "A link that opens this document's review window on their Home page" : "A link that opens this document on their page",
-        onclick: (e) => copyDocLink(ctx, d.id, e.currentTarget) }, "Copy link") : null;
+      const copyBtn = documentLinks(ctx, d);
       const date = h("input", { type: "date", class: "dc-date-in", "aria-label": "Answer by", value: d.answer_by_set || "" });
       // [join-up C2, Lee's point 3] the usual choice by type: proposals and plans ask for an answer, guides ask them to read
       // it, reports are just shown. The suggested button is the dark one; the others stay there.
@@ -483,7 +524,7 @@
         act(btn, [["document_set_ask", { p_id: d.id, p_ask: mode }], ["ask_client", { p_kind: "document", p_id: d.id, p_answer_by: date.value || null }]], "Sent as a task on their Home page");
       };
       const opens = (d.opens || []).map((o) => h("li", {}, `${o.name || "Someone"}: first opened ${when(o.first_opened_at)}` + (o.open_count > 1 ? `, ${o.open_count} times` : "") + (o.downloaded_at ? ", downloaded" : "")));
-      const answers = (d.answers || []).map((a) => h("li", {}, `${a.name}${a.shared ? " (shared link)" : ""}: ${a.decision === "approve" ? "Approved" : "Comment"}${a.comment ? " - " + a.comment : ""} (${when(a.created_at)})`));
+      const answers = (d.answers || []).map((a) => h("li", {}, `${a.name}${a.shared ? " (shared link)" : ""}: ${a.choice ? a.choice + (a.box ? " · " + a.box : "") : a.decision === "approve" ? "Approved" : "Comment"}${a.comment ? " - " + a.comment : ""} (${when(a.created_at)})`));
       return h("article", { class: "dc-doc dc-team" },
         h("button", { class: "dc-thumb", type: "button", "aria-label": "Read " + d.title, onclick: () => reader(d, ctx) },
           d.thumb ? h("img", { src: ctx.mediaUrl(d.thumb), alt: "", loading: "lazy" }) : icon(ctx, "doc")),
@@ -577,7 +618,8 @@
       if (pg && bd && st.p > 1) requestAnimationFrame(() => { bd.scrollTop += pg.getBoundingClientRect().top - bd.getBoundingClientRect().top - 12; }); };
     st.p = Math.min(Math.max(1, st.p || 1), Math.max(1, PG.length));
     const redraw = () => el.dispatchEvent(new CustomEvent("dc-redraw", { bubbles: true }));      // the page draws the card (and its toolbar) again
-    const open = () => reader(doc, ctx, { noFoot: true });
+    const open = (e) => !el.classList.contains('r4c-docslot') && doc.ask!=='read' && e?.currentTarget ?
+      fullView(doc,ctx,e.currentTarget,card,{mode:'slide',page:st.n}) : reader(doc, ctx, { noFoot: true });
     const tell = () => el.dispatchEvent(new CustomEvent("dc-slide", { bubbles: true, detail: { n: st.n, total, noted: wtNoted(wtDraft(doc.id), total), last: st.n === total, question: !!q } }));
     const go = (n) => { n = Math.min(Math.max(1, n), total); if (n === st.n) return; st.n = n; st.err = ""; draw(); tell(); };
     const point = (p) => (p && typeof p === "object" ? h("li", {}, h("b", { text: p.lead || "" }), " " + (p.text || "")) : h("li", { text: String(p) }));
@@ -694,6 +736,7 @@
       // the page view set one comment for the whole document (st.all); the slides go back to a comment for each slide
       if (P < 2) top.push(h("p", { class: "wtc-slides" }, h("button", { type: "button", class: "linkbtn wtp-switch", onclick: () => { st.view = "slides"; st.n = 1; st.all = false; redraw(); } }, `See the short version (${total} slide${total === 1 ? "" : "s"})`)));
       if (ctx.team) top.push(h("p", { class: "dc-ournote", text: (doc.opens || []).length ? (doc.opens || []).map((o) => `${o.name}: first opened ${when(o.first_opened_at)}`).join(" · ") : "Not opened yet (only we see this)." }));
+      if (!el.classList.contains('r4c-docslot')) top.push(fullButton(doc,ctx,card,()=>({mode:'page',page:st.p})));
       top.push(taskBox(doc, ctx, card));        // [join-up C2]
       // the toolbar's Download presses this: the card's own file is the whole document now, so it is always "Download (PDF)"
       const dl = doc.file_path ? h("a", { class: "dc-full", href: fileUrl(ctx, doc, true), download: doc.file_name || "document.pdf", tabindex: "-1",
@@ -871,7 +914,8 @@
         fullLink(ctx, doc) ? h("p", { class: "dc-fullrow" }, fullLink(ctx, doc)) : null,
         ctx.team ? h("p", { class: "dc-ournote", text: (doc.opens || []).length ? (doc.opens || []).map((o) => `${o.name}: first opened ${when(o.first_opened_at)}`).join(" · ") : "Not opened yet (only we see this)." }) : null,
         taskBox(doc, ctx, card),                // [join-up C2]
-        h("div", { class: "dc-row" }, h("button", { class: "dc-btn dc-main", type: "button", onclick: open }, "Open full screen")),
+        h("div", { class: "dc-row" }, el.classList.contains('r4c-docslot') ? null :
+          doc.ask==='read' ? h("button", {class:"dc-btn dc-main",type:"button",onclick:open},"Read") : fullButton(doc,ctx,card,{legacyMain:true})),
         doc.ask === "answer" && isVisitor(ctx) ? answerBox(doc, ctx, null, true) : (doc.ask === "read" && isVisitor(ctx) ? h("p", { class: "dc-hint", text: "This card goes once you've opened it." }) : null))));
   }
 
@@ -903,6 +947,7 @@
       ...(doc.waiting ? [dot(), h("span", { class: "dc-due wt-due" + (late ? " dc-late" : ""), text: dueLine(ctx, doc) })] : []), dot(), count)];
     if (card.note) top.push(h("p", { class: "dc-note wt-note wtc-note" }, h("b", { text: "From M7Alpha: " }), card.note));
     if (ctx.team) top.push(h("p", { class: "dc-ournote", text: (doc.opens || []).length ? (doc.opens || []).map((o) => `${o.name}: first opened ${when(o.first_opened_at)}`).join(" · ") : "Not opened yet (only we see this)." }));
+    if (!el.classList.contains('r4c-docslot')) top.push(fullButton(doc,ctx,card,()=>({mode:'page',page:st.p})));
     top.push(taskBox(doc, ctx, card));          // [join-up C2] the task, inside the review window
     // the plain card's own answer part: hidden on a laptop until the toolbar's Comment opens its box (index.html's rules)
     const body = h("div", { class: "dc-cbody" },      // (the ask line is on the top line already: one .dc-due per card)
@@ -959,7 +1004,792 @@
     return dropZone(ctx, { small: !opts.big, jobId: opts.jobId, label: opts.label || "Attach files", after: opts.after });
   }
 
-  window.M7Docs = { dropButton, openReader: (doc, ctx) => reader(doc, ctx), taskBox: (doc, ctx, card) => taskBox(doc, ctx, card) };      // [join-up C2] taskBox for the review window
+
+  // A deliberately separate surface. This entry point receives no client code,
+  // editor context, broad document list, personal identity or task permissions.
+
+  // A full-screen presentation of an existing authorized Studio document.
+  // Never send, approve, tick a task, issue a share, or write a local draft
+  // merely because someone changed the view.
+  const fullContext = Symbol('native document');
+  const fullDrafts = new WeakMap();
+  let activeFull = null;
+
+  function visibleDocumentPage(body) {
+    const rect = body.getBoundingClientRect();
+    let best = 1, seen = 0;
+    for (const image of body.querySelectorAll('.dc-page[data-n]')) {
+      const area = image.getBoundingClientRect();
+      const overlap = Math.min(rect.bottom,area.bottom) - Math.max(rect.top,area.top);
+      if (overlap>seen) { seen=overlap; best=Number(image.dataset.n); }
+    }
+    return best;
+  }
+  function fullButton(doc, ctx, card=null, options={}) {
+    const button = document.createElement('button');
+    button.type = 'button'; button.className = 'dc-btn dc-ghost dc-full-trigger';
+    if (options?.legacyMain) button.classList.add('dc-main');
+    button.setAttribute('aria-haspopup','dialog');
+    button.setAttribute('aria-label','Full screen');
+    button.title = 'Full screen';
+    const mark = document.createElement('span');
+    mark.className = 'dc-expand-mark'; mark.setAttribute('aria-hidden','true');
+    const words = document.createElement('span');
+    words.className = 'dc-lbl'; words.textContent = 'Full screen';
+    button.append(mark,words);
+    button.onclick = event => {
+      event.preventDefault(); event.stopPropagation();
+      fullView(doc,ctx,button,card,typeof options==='function'?options():options);
+    };
+    return button;
+  }
+  function fullStamp(d) {
+    return JSON.stringify([d.id,d.version,d.file_path,d.full?.file_path,d.pages?.map(p=>p?.path),
+      d.walkthrough?.slides,d.walkthrough?.question,d.title,d.note,d.note_ask,d.ask,d.ask_client_at,d.answer_by]);
+  }
+  function staffContext(ctx) {
+    return !!ctx.team || (typeof TEAM !== 'undefined' && !!(TEAM.on || TEAM.client));
+  }
+  async function fullView(doc, ctx, anchor, card=null, options={}) {
+    if (!doc?.id || !Number.isInteger(doc.version) || doc.version<1 || !ctx?.code ||
+        typeof ctx.rpc!=='function' || typeof ctx.mediaUrl!=='function' || !anchor?.isConnected ||
+        (card && (card.id!==doc.id || (card.kind && card.kind!=='document') ||
+          (card.data?.id && card.data.id!==doc.id) || (card.data?.version && card.data.version!==doc.version)))) {
+      ctx?.toast?.('Reopen this document to check the current version.'); return null;
+    }
+    if (activeFull) activeFull.close();
+    const id=doc.id, version=doc.version, code=ctx.code, team=!!ctx.team, staff=staffContext(ctx);
+    const personal=ctx.token || null, actor=ctx.person?.id || ctx.name || null;
+    const host=anchor.closest('.r4c-card,.r4c-side,.dc-reader,.dc-cardhost,.panelslot,.dc-doc') || anchor;
+    const focusBack=anchor.closest('[hidden],.wtp-hidden,.s-body.pcard.bar:not(.cmtopen) .dc-cbody') ? document.activeElement : anchor;
+    const dialog=document.createElement('dialog');
+    if (typeof dialog.showModal!=='function') {
+      ctx.toast?.('This browser cannot open full screen. Keep reading in the review.'); return null;
+    }
+    dialog.className='dc-reader dc-full-dialog';
+    dialog.setAttribute('aria-label','Full screen · '+(doc.title||'Document'));
+    const exit=document.createElement('button');
+    exit.type='button'; exit.className='dcs-exit'; exit.textContent='×'; exit.title='Exit full screen';
+    exit.setAttribute('aria-label',exit.title);
+    const status=document.createElement('p');
+    status.setAttribute('role','status'); status.textContent='Checking this document…';
+    const wait=document.createElement('div');
+    wait.className='dc-full-wait';wait.append(exit,status);
+    const root=document.createElement('div');
+    dialog.append(wait,root);
+    const same = () => ctx.code===code && !!ctx.team===team && staffContext(ctx)===staff &&
+      (ctx.token||null)===personal && (ctx.person?.id || ctx.name || null)===actor && anchor.isConnected && host.isConnected && doc.id===id &&
+      doc.version===version && (!card || (card.id===id && (!card.data?.version || card.data.version===version)));
+    let readerHandle, closed=false, observer, signature='', targetAfter=null;
+    const alive=()=>!closed && dialog.isConnected && same();
+    async function read() {
+      if (!alive()) return null;
+      const response=await ctx.rpc(team?'get_documents_team':'get_documents',
+        team?{p_client_code:code}:{p_token:personal,p_client_code:code});
+      if (!alive() || response?.error || !Array.isArray(response?.documents)) return null;
+      const docs=response.documents.filter(d=>d?.id===id);
+      if (docs.length!==1) return null;
+      const item=docs[0];
+      if (item.version!==version || (!team && item.hidden_at) ||
+          (doc.client_id && item.client_id && item.client_id!==doc.client_id) ||
+          (doc.file_path && item.file_path!==doc.file_path)) return null;
+      return item;
+    }
+    const field=()=>host.matches('.r4c-side,.r4c-card,.r4c-docslot') ? null :
+      host.querySelector('.dc-answer textarea.dc-ta, .wt-cmt textarea.wt-ta');
+    const canDraft=item=>!staff && isVisitor(ctx) && item?.waiting===true && item.ask==='answer' &&
+      doc.waiting!==false && (typeof options.onReview==='function' || !!field());
+    function transfer(payload) {
+      const lines=[payload.choice?'Preference · '+payload.choice:'',payload.box,payload.comment];
+      for (const [prefix,values] of [['Page',payload.pages],['Slide',payload.slides]]) {
+        for (const [number,value] of Object.entries(values)) lines.push(prefix+' '+number+' · '+value);
+      }
+      const note=lines.filter(Boolean).join('\n');
+      let input=field();
+      if (!input || input.disabled || input.readOnly || !note) return false;
+      const joined=[input.value,note].filter(Boolean).join('\n\n');
+      if (input.maxLength>0 && joined.length>input.maxLength) {
+        native.problem='The existing review already contains notes. Shorten this draft to fit alongside them.';
+        return false;
+      }
+      // Only expand the native comment editor. No answer button is activated.
+      if (input.closest('.wt-cmt[hidden]')) {
+        const reveal=host.querySelector('button.wt-cmtbtn[aria-expanded="false"]');
+        if (!reveal) return false;
+        reveal.click(); input=field();
+      }
+      if (!input || !input.isConnected || input.closest('[hidden]')) return false;
+      // Older Studio cards keep the plain-page editor behind their Comment toggle.
+      const folded=input.closest('.dc-cbody')?.closest('.s-body.pcard.bar:not(.cmtopen)');
+      if (folded) {
+        const toggle=folded.closest('.s-card')?.querySelector('.toolstrip button.tsb[title="Comment: write to M7Alpha"][aria-pressed="false"]');
+        if (toggle) toggle.click();
+        else folded.classList.add('cmtopen');
+      }
+      if (!input.isConnected || input.disabled || input.readOnly) return false;
+      input.value=joined; input.dispatchEvent(new Event('input',{bubbles:true}));
+      targetAfter=input;
+      // Expanding a comment can replace the original button in this same event.
+      // Restore focus to the new field before the observer sees the detached button.
+      close(true);
+      return true;
+    }
+    const native={
+      dialog,exit,mode:options.mode==='slide'?'slide':'page',
+      page:Number.isInteger(options.page)&&options.page>0?options.page:1,
+      download(event,full) {
+        if (!alive()) { event.preventDefault(); return; }
+        if (!staff && isVisitor(ctx)) recordOpen(ctx,doc,full?'full_download':'download').catch(()=>{});
+      },
+      async handoff(payload) {
+        native.problem='';
+        const fresh=await read();
+        if (!alive() || !canDraft(fresh) || fullStamp(fresh)!==signature) {
+          native.problem='The review or document has changed. Close full screen to check the latest version.';
+          return false;
+        }
+        return typeof options.onReview==='function' ? (await options.onReview(payload))===true : transfer(payload);
+      },
+      finish() { close(true); }
+    };
+    function close(handed=false) {
+      if (closed) return;
+      closed=true;
+      observer?.disconnect();
+      if (handed===true) fullDrafts.delete(host);
+      else if (native.capture && same()) {
+        const draft=native.capture();
+        if (draft.choice || draft.notes.length || draft.boxes.length)
+          fullDrafts.set(host,{id,version,code,actor,personal,signature,draft});
+        else fullDrafts.delete(host);
+      }
+      readerHandle?.destroy();
+      window.removeEventListener('keydown',captureEscape,true);
+      window.removeEventListener('hashchange',leave);
+      window.removeEventListener('popstate',leave);
+      window.removeEventListener('pagehide',leave);
+      if (dialog.open) dialog.close();
+      dialog.remove();
+      if (activeFull?.el===dialog) activeFull=null;
+      const focus=handed===true ? targetAfter : focusBack;
+      if (focus?.isConnected) focus.focus({preventScroll:true});
+    }
+    function leave(){ close(); }
+    function captureEscape(e) {
+      if (!closed && e.key==='Escape') {
+        e.preventDefault();e.stopImmediatePropagation();close();
+      }
+    }
+    exit.onclick=leave;
+    dialog.addEventListener('cancel',e=>{e.preventDefault();close()});
+    dialog.addEventListener('close',leave);
+    window.addEventListener('keydown',captureEscape,true);
+    window.addEventListener('hashchange',leave);
+    window.addEventListener('popstate',leave);
+    window.addEventListener('pagehide',leave);
+    dialog.addEventListener('keydown',e=>e.stopPropagation());
+    document.body.append(dialog);
+    activeFull={close:leave,el:dialog};
+    try {
+      dialog.showModal(); exit.focus({preventScroll:true});
+      if (window.MutationObserver) {
+        observer=new MutationObserver(()=>{if(!same()) close()});
+        observer.observe(document.body,{subtree:true,childList:true});
+      }
+      const fresh=await read();
+      if (!alive()) { close(); return null; }
+      if (!fresh) { status.textContent='This version is unavailable. Reopen the document to check for changes.'; return activeFull; }
+      signature=fullStamp(fresh);
+      native.doc={...fresh,can_answer:canDraft(fresh)};
+      const saved=fullDrafts.get(host);
+      if (saved && saved.id===id && saved.version===version && saved.code===code && saved.actor===actor && saved.personal===personal && saved.signature===signature) native.draft=saved.draft;
+      readerHandle=await openShare(root,{[fullContext]:native,mediaUrl:path=>ctx.mediaUrl(path)});
+      if (!alive()) { readerHandle?.destroy();close(); return null; }
+      if (readerHandle) wait.remove();
+      else { root.remove(); wait.prepend(exit); status.textContent='No readable pages are available for this version.'; }
+      exit.focus({preventScroll:true});
+      return activeFull;
+    } catch {
+      if (!dialog.open || !alive()) { close(); return null; }
+      root.remove();wait.prepend(exit);exit.focus({preventScroll:true});
+      status.textContent='This document could not be checked. Return to the review and try again.';
+      return activeFull;
+    }
+  }
+
+  let closeShare;
+  async function openShare(root, ctx) {
+    if (!root || root.nodeType !== 1) return;
+    if (closeShare) closeShare();
+    const native = ctx?.[fullContext];
+    const token = native ? null : ctx?.token ?? /^#doc=([0-9a-f]{64})$/.exec(location.hash)?.[1];
+    let disposed = false;
+    const cleanups = [];
+    const current = () => !disposed && root.isConnected;
+    const on = (target, kind, fn) => {
+      if (!target?.addEventListener) return;
+      target.addEventListener(kind, fn);
+      cleanups.push(() => target.removeEventListener(kind, fn));
+    };
+    function dispose() {
+      disposed = true;
+      for (const fn of cleanups.splice(0)) fn();
+      root.replaceChildren();
+      root.classList.remove('dc-share');
+      if (closeShare === dispose) closeShare = null;
+    }
+    closeShare = dispose;
+    const el = (tag, cls, ...children) => {
+      const node = document.createElement(tag);
+      if (cls) node.className = 'dcs-' + cls;
+      for (const child of children.flat()) if (child != null && child !== false) node.append(child);
+      return node;
+    };
+    const btn = (label, cls, fn, description) => {
+      const node = el('button', cls, label);
+      node.type = 'button'; node.onclick = fn;
+      if (description) { node.title = description; node.setAttribute('aria-label', description); }
+      return node;
+    };
+    const text = value => typeof value === 'string' ? value : '';
+    const words = value => text(value).trim();
+    const status = (title, detail, retry) => {
+      const block = el('section', 'message', el('span','brand','Studio by M7Alpha'),el('h1','',title),
+        detail ? el('p','',detail) : null, retry ? btn('Try again','primary',() => openShare(root,ctx)) : null);
+      block.setAttribute('role','status');
+      root.replaceChildren(block);
+    };
+    const unavailable = () => status('This document is unavailable', 'Ask M7Alpha for a current link.');
+    const reload = () => openShare(root,{...ctx,token:/^#doc=([0-9a-f]{64})$/.exec(location.hash)?.[1] || ''});
+    root.classList.add('dc-share');
+    if (!native) {
+      on(window, 'hashchange', reload);
+      on(window, 'pageshow', event => { if (event.persisted) reload(); });
+    }
+    if (!native && (typeof token !== 'string' || !/^[a-f0-9]{64}$/.test(token) || typeof ctx?.rpc !== 'function')) {
+      unavailable(); return;
+    }
+    status('Opening document…');
+    let result;
+    if (native) result = {ok:true, document:native.doc};
+    else try { result = await ctx.rpc('get_document_link',{p_token:token}); } catch {}
+    if (!current()) return;
+    if (!result?.ok || result.error || !result.document) {
+      if (!result || result.error === 'unavailable') status('Could not open the document', 'Check your connection and try again.', true);
+      else unavailable();
+      return;
+    }
+    const doc = result.document;
+    if (!doc.id || !Number.isInteger(doc.version) || doc.version < 1 || (doc.hidden_at && !native)) { unavailable(); return; }
+    // Accept only the document store's relative paths and the bootstrap's HTTPS resolver.
+    function media(path, download) {
+      if (typeof path !== 'string' || !/^docs\//.test(path) || /[\\?#:%\x00-\x1f]/.test(path) ||
+          path.split('/').some(part => !part || part === '.' || part === '..')) return null;
+      try {
+        const resolved = ctx.mediaUrl(path);
+        if (typeof resolved !== 'string' || !resolved) return null;
+        const url = new URL(resolved, location.href);
+        if (url.protocol !== 'https:' || url.username || url.password || url.hash) return null;
+        if (download) url.searchParams.set('download',download);
+        return url.href;
+      } catch { return null; }
+    }
+    const pages = Array.isArray(doc.pages) ? doc.pages : [];
+    const slides = Array.isArray(doc.walkthrough?.slides) ? doc.walkthrough.slides : [];
+    const question = doc.walkthrough?.question;
+    const choices = words(question?.text) && Array.isArray(question.choices) ?
+      question.choices.filter(c => words(c?.label)) : [];
+    const title = words(doc.title) || 'Document';
+    const isWritable = doc.can_answer === true;
+    const narrow = window.matchMedia?.('(max-width: 899px)');
+    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+    const compact = () => narrow?.matches ?? (window.innerWidth < 900);
+    const pageMode = () => mode === 'page';
+    const count = () => pageMode() ? pages.length : slides.length;
+    const positions = {page:0,slide:0};
+    let mode = pages.length ? 'page' : 'slide';
+    if (native) {
+      if (native.mode === 'slide' && slides.length) mode = 'slide';
+      positions[mode] = Math.min(Math.max(0, native.page-1),Math.max(0,count()-1));
+    }
+    let zoom = 1, imageButton, image, touch, responseOpen = false;
+    const brand = el('span','brand','Studio by M7Alpha');
+    const heading = el('h1','title',title);
+    heading.title = title;
+    const downloads = el('div','files');
+    function file(path, name, full) {
+      const filename = words(name) || 'document.pdf';
+      const url = media(path,filename);
+      if (!url || !/\.(?:pdf|jpg|jpeg|png|webp)$/i.test(path)) return;
+      const link = el('a','download',full ? 'Full PDF' : 'Download');
+      link.href = url; link.download = filename; link.referrerPolicy = 'no-referrer';
+      link.rel = 'noopener noreferrer'; link.target = '_blank';
+      link.setAttribute('aria-label',full ? 'Download the full PDF' : 'Download the original document');
+      if (native) link.addEventListener('click',e=>native.download(e,full));
+      downloads.append(link);
+    }
+    file(doc.file_path,doc.file_name,false);
+    file(doc.full?.file_path || doc.full_file_path,doc.full?.file_name || doc.full_file_name,true);
+    if (!count() && !downloads.childElementCount) { unavailable(); return; }
+    const header = el('header','header',el('div','heading',brand,heading),downloads);
+    if (native) header.prepend(native.exit);
+    const work = el('div','work');
+    const book = el('section','book');
+    book.setAttribute('aria-label','Document viewer');
+    const view = el('div','viewport');
+    view.tabIndex = 0;
+    view.setAttribute('role','region');
+    const full = btn('Pages','mode',() => switchMode('page'));
+    const summary = btn('Highlights','mode',() => switchMode('slide'));
+    const modes = el('div','modes',full,summary);
+    modes.hidden = !pages.length || !slides.length;
+    const minus = btn('−','icon',() => setZoom(zoom - .5),'Zoom out');
+    const scale = btn('Fit','scale',() => setZoom(1),'Fit page');
+    const plus = btn('+','icon',() => setZoom(zoom + .5),'Zoom in');
+    const zoomBox = el('div','zoom',minus,scale,plus);
+    const pause = btn('Ⅱ','icon',togglePause,'Pause motion');
+    const replay = btn('↻','icon',() => { paused = false; play(true); },'Replay motion');
+    const motion = el('div','motion',pause,replay);
+    const tools = el('div','tools',modes,zoomBox,motion);
+    const prev = btn('←','arrow',() => go(positions[mode]-1),'Previous page');
+    const next = btn('→','arrow',() => go(positions[mode]+1),'Next page');
+    const pageList = el('select','position');
+    pageList.setAttribute('aria-label','Go to page');
+    pageList.onchange = () => go(Number(pageList.value));
+    const pageNow = el('span','visually-hidden');
+    pageNow.setAttribute('aria-live','polite');
+    const reply = btn('Respond','primary',() => toggleResponse(true));
+    const navigation = el('nav','nav',el('div','pager',prev,pageList,next,pageNow),reply);
+    navigation.setAttribute('aria-label','Document controls');
+    const trail = el('div','progress');
+    const track = el('span','route',trail);
+    track.setAttribute('aria-hidden','true');
+    const pane = el('aside','feedback');
+    const back = btn('← Back to document','back',() => toggleResponse(false));
+    pane.setAttribute('aria-label','Document response');
+    pane.append(back);
+    if (words(doc.note)) pane.append(el('p','intro',doc.note));
+    if (words(doc.note_ask) && words(doc.note_ask)!==words(doc.note)) pane.append(el('p','intro',doc.note_ask));
+    if (doc.waiting && /^\d{4}-\d\d-\d\d$/.test(doc.answer_by || '')) pane.append(el('p','by',
+      (doc.ask==='read'?'Please read by ':'Please reply by ') + new Date(doc.answer_by+'T12:00:00Z').toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric',timeZone:'UTC'})));
+    const hasPanel = isWritable || pane.childElementCount>1 || choices.length > 0;
+    const drafts = new Map(), boxDrafts = new Map();
+    const form = el('section','respond');
+    const responseTitle = el('h2','subtitle',isWritable ? 'Your response' : 'About this document');
+    responseTitle.tabIndex = -1;
+    const message = el('span','notice');
+    message.setAttribute('role','status');
+    const scope = el('select','scope');
+    scope.setAttribute('aria-label','Comment on');
+    const comment = el('textarea','comment');
+    comment.rows = 3; comment.maxLength = 4000;
+    comment.setAttribute('aria-label','Your comment');
+    const amount = el('span','amount');
+    const name = el('input','name');
+    name.type = 'text'; name.autocomplete = 'name'; name.maxLength = 80;
+    const box = el('textarea','box');
+    box.rows = 3; box.maxLength = 2000;
+    const detail = el('label','field',el('span','box-label'),box);
+    detail.hidden = true;
+    const send = btn('Send comment','primary',submit);
+    const inputs = [];
+    let choice = null, pending = null, busySending = false, delivered = false;
+    const clear = btn('Clear selection','clear',() => selectChoice(null));
+    const noteKey = () => mode + ':' + (positions[mode]+1);
+    const unit = type => type === 'page' ? 'Page' : 'Slide';
+    const noteName = key => key === 'document' ? 'Whole document' : unit(key.split(':')[0])+' '+key.split(':')[1];
+    function option(control, value, label) {
+      const item = el('option','',label);
+      item.value = value; control.append(item);
+    }
+    function selectChoice(nextChoice) {
+      if (pending || delivered) return;
+      choice = nextChoice;
+      for (const [i,radio] of inputs.entries()) radio.checked = choices[i] === choice;
+      clear.hidden = !choice;
+      detail.hidden = choice?.opens_box !== true;
+      detail.firstChild.textContent = words(choice?.box_hint) || words(question?.box_hint) || 'Tell us more';
+      box.value = boxDrafts.get(choice) || '';
+      send.textContent = native ? 'Continue in review' : choice ? 'Send response' : 'Send comment';
+      message.textContent = '';
+    }
+    function selectNote(key) {
+      scope.value = key;
+      comment.maxLength = key==='document' ? 4000 : 2000;
+      comment.value = drafts.get(key) || '';
+      comment.placeholder = key === 'document' ? 'Your comment on the document' : 'Your comment on ' + noteName(key).toLowerCase();
+    }
+    function recordDraft() {
+      if (pending || delivered) return;
+      if (comment.value) drafts.set(scope.value,comment.value); else drafts.delete(scope.value);
+      let notes = 0;
+      for (const item of scope.options) {
+        const has = !!words(drafts.get(item.value));
+        if (has) notes++;
+        item.textContent = noteName(item.value) + (has ? ' · draft' : '');
+      }
+      amount.textContent = notes ? notes + (notes===1?' comment ready':' comments ready') : '';
+      message.textContent = '';
+    }
+    function buildResponse() {
+      form.append(responseTitle);
+      if (!isWritable) {
+        if (choices.length) form.append(el('p','question',question.text),el('ul','choices',choices.map(c => el('li','',c.label))));
+        form.append(el('p','intro',native ? 'Reading view' : 'This link is for reading only.'));
+        return;
+      }
+      if (choices.length) {
+        const field = el('fieldset','choice-set',el('legend','question',question.text));
+        for (const c of choices) {
+          const radio = el('input','radio');
+          radio.type = 'radio'; radio.name = 'dcs-answer'; radio.value = c.label;
+          radio.onchange = () => { if (radio.checked) selectChoice(c); };
+          field.append(el('label','option',radio,el('span','',c.label)));
+          inputs.push(radio);
+        }
+        clear.hidden = true;
+        field.append(clear,detail); form.append(field);
+      }
+      option(scope,'document','Whole document');
+      pages.forEach((p,i) => option(scope,'page:'+(i+1),'Page '+(i+1)));
+      slides.forEach((s,i) => option(scope,'slide:'+(i+1),'Slide '+(i+1)));
+      scope.onchange = () => selectNote(scope.value);
+      selectNote('document');
+      box.oninput = () => { if (choice && !pending) boxDrafts.set(choice,box.value); };
+      comment.oninput = recordDraft;
+      form.append(el('label','field','Comment on',scope),comment,amount,
+        native ? el('p','draft-info','Continue to review your draft. Nothing is sent or approved here.') :
+          el('label','field','Your name',name),send,message);
+      if (native) {
+        const previous = native.draft;
+        responseTitle.textContent = 'Draft a response';
+        for (const [k,v] of previous?.notes || []) drafts.set(k,v);
+        for (const [key,v] of previous?.boxes || []) {
+          const opt = choices.find(c => c.label===key);
+          if (opt) boxDrafts.set(opt,v);
+        }
+        selectChoice(choices.find(c => c.label===previous?.choice) || null);
+        selectNote(previous?.scope || 'document');
+        recordDraft();
+        native.capture = () => ({notes:[...drafts],scope:scope.value,choice:choice?.label,
+          boxes:[...boxDrafts].map(([c,v])=>[c.label,v])});
+      }
+    }
+    function errorAt(field, description) {
+      message.textContent = description;
+      field?.focus();
+    }
+    function answerPayload() {
+      const by = words(name.value);
+      if (!native && (!by || by.length > 80)) return errorAt(name,'Enter your name before sending.');
+      const extra = choice?.opens_box === true ? words(box.value) : '';
+      if (choice?.opens_box === true && !extra) return errorAt(box,'Add the details for this choice.');
+      const documentNote = words(drafts.get('document'));
+      const pageNotes = {}, slideNotes = {}, lines = documentNote ? [documentNote] : [];
+      for (const [key,value] of drafts) {
+        const part = words(value);
+        if (!part || key === 'document') continue;
+        const [type,n] = key.split(':');
+        if (Array.from(part).length > 2000) {
+          selectNote(key);
+          return errorAt(comment,'Shorten this comment to 2,000 characters.');
+        }
+        (type==='page' ? pageNotes : slideNotes)[n] = part;
+        lines.push(noteName(key)+': '+part);
+      }
+      if (!choice && !lines.length) return errorAt(comment,choices.length ? 'Choose an option or write a comment.' : 'Write a comment before sending.');
+      if (Array.from(lines.join('\n')).length > 4000) return errorAt(comment,'Shorten your comments to 4,000 characters in total, including the page labels.');
+      if (native) return {page:positions[mode]+1,mode,choice:choice?.label || '',box:extra,
+        comment:documentNote,pages:pageNotes,slides:slideNotes};
+      if (!window.crypto?.randomUUID) return errorAt(send,'Open this link in a current browser to send a response.');
+      return {p_token:token,p_name:by,p_decision:choice?'choice':'comment',p_comment:documentNote || null,
+        p_choice:choice?.label || null,p_box:extra || null,p_slide_comments:slideNotes,p_page_comments:pageNotes,
+        p_request_id:window.crypto.randomUUID()};
+    }
+    function enableFields(enabled) {
+      for (const input of [...inputs,clear,box,scope,comment,name]) input.disabled = !enabled;
+    }
+    function showResult(payload) {
+      delivered = true;
+      const heading = el('h2','subtitle','Response sent');
+      heading.tabIndex = -1;
+      const details = el('dl','result');
+      function pair(label,value) {
+        if (value) details.append(el('dt','',label),el('dd','',value));
+      }
+      pair('Your choice',payload.p_choice);
+      pair('Details',payload.p_box);
+      pair('Whole document',payload.p_comment);
+      for (const [key,value] of drafts) if (key !== 'document') pair(noteName(key),words(value));
+      form.replaceChildren(heading,el('p','intro','Thank you. M7Alpha has your response.'),details);
+      draftCleanup();
+      reply.textContent = 'Your response';
+      if (!pane.hidden) heading.focus();
+    }
+    function draftCleanup() {
+      drafts.clear(); boxDrafts.clear(); name.value = box.value = comment.value = '';
+      pending = choice = null;
+    }
+    async function submit() {
+      if (!current() || !isWritable || busySending || delivered || !send.isConnected) return;
+      const payload = pending || answerPayload();
+      if (!payload) return;
+      pending = payload; busySending = true; send.disabled = true; enableFields(false);
+      if (native) {
+        message.textContent = 'Checking this version…';
+        let ok = false;
+        try { ok = await native.handoff(payload); } catch {}
+        if (!current()) return;
+        if (ok) { native.finish(); return; }
+        busySending = false; pending = null; send.disabled = false; enableFields(true);
+        message.textContent = native.problem || 'The review could not accept this draft. Your notes are still here.';
+        return;
+      }
+      message.textContent = 'Sending…';
+      let r;
+      try { r = await ctx.rpc('answer_document_link',payload); } catch {}
+      if (!current()) return;
+      busySending = false;
+      if (r?.ok === true && !r.error && r.id && (!payload.p_choice || r.choice === payload.p_choice)) {
+        showResult(payload); return;
+      }
+      if (r?.error === 'not_found') { dispose(); root.classList.add('dc-share'); unavailable(); return; }
+      const errors = {
+        name:'Check your name.', empty:'Write a comment or choose an option.',
+        empty_box:'Add the details for this choice.', too_long:'Shorten your comments before sending.',
+        bad_decision:'Check your answer.', no_question:'This question has changed. Open the link again.',
+        bad_choice:'Check your selection.', bad_slides:'Check the page numbers in your comments.'
+      };
+      send.disabled = false;
+      if (Object.prototype.hasOwnProperty.call(errors,r?.error)) {
+        pending = null; enableFields(true);
+        send.textContent = native ? 'Continue in review' : choice ? 'Send response' : 'Send comment';
+        errorAt(r.error==='name'?name:r.error==='empty_box'?box:comment,errors[r.error]);
+        return;
+      }
+      if (r?.error==='conflict' || r?.error==='request_id') {
+        message.textContent = 'We could not confirm this response. Check with M7Alpha before sending again.';
+        send.disabled = true;
+        return;
+      }
+      // A late response can still have reached the server. Keep one immutable intent.
+      message.textContent = 'Delivery unconfirmed. Retry the same response when you are connected.';
+      send.textContent = 'Retry response';
+    }
+    function toggleResponse(show) {
+      responseOpen = !!show;
+      layout();
+      if (responseOpen && !pane.hidden) { pane.scrollTop = 0; back.focus(); }
+      else if (!reply.hidden) reply.focus();
+    }
+    function layout() {
+      const phone = compact();
+      if (!phone) responseOpen = false;
+      book.hidden = hasPanel && phone && responseOpen;
+      pane.hidden = !hasPanel || (phone && !responseOpen);
+      work.classList.toggle('dcs-one',phone || !hasPanel);
+      back.hidden = !phone;
+      reply.hidden = !phone || !hasPanel;
+      if (!delivered) reply.textContent = !isWritable ? 'Details' : choices.length ? 'Respond' : 'Comment';
+      fit();
+    }
+    function fit() {
+      if (!imageButton || !image || !view.clientWidth || book.hidden) return;
+      const page = pages[positions.page];
+      const ratio = image.naturalWidth && image.naturalHeight ? image.naturalWidth/image.naturalHeight :
+        page.w > 0 && page.h > 0 ? page.w/page.h : 0;
+      const size = !compact() && ratio && view.clientHeight ? Math.min(view.clientWidth,Math.floor(view.clientHeight * ratio)) : view.clientWidth;
+      imageButton.style.width = Math.max(1,Math.floor(size*zoom))+'px';
+    }
+    function setZoom(value, point) {
+      if (!pageMode() || !imageButton) return;
+      const area = imageButton.getBoundingClientRect();
+      const cx = area.width ? ((point?.clientX ?? view.clientWidth/2+view.getBoundingClientRect().left)-area.left)/area.width : .5;
+      const cy = area.height ? ((point?.clientY ?? view.clientHeight/2+view.getBoundingClientRect().top)-area.top)/area.height : .5;
+      zoom = Math.max(1,Math.min(3,value));
+      scale.textContent = zoom===1 ? 'Fit' : Math.round(100*zoom)+'%';
+      scale.disabled = minus.disabled = zoom===1; plus.disabled = zoom===3;
+      view.classList.toggle('dcs-enlarged',zoom>1);
+      imageButton.setAttribute('aria-label',(zoom===1?'Enlarge page ':'Fit page ')+(positions.page+1));
+      fit();
+      view.scrollLeft = zoom===1 ? 0 : imageButton.offsetWidth*cx-view.clientWidth/2;
+      view.scrollTop = zoom===1 ? 0 : imageButton.offsetHeight*cy-view.clientHeight/2;
+    }
+    function drawPage(page) {
+      const path = page?.path;
+      const src = media(path);
+      const fail = () => {
+        image = imageButton = null;
+        zoomBox.hidden = true;
+        view.replaceChildren(el('p','intro','This page could not be displayed. Try the original download or another page.'),
+          btn('Reload page','back',() => draw()));
+      };
+      if (!src || !/\.(?:jpg|jpeg|png|webp)$/i.test(path)) { fail(); return; }
+      const item = el('img','image');
+      item.draggable = false; item.referrerPolicy = 'no-referrer'; item.decoding = 'async';
+      item.alt = words(page.alt) || title + ' · Page ' + (positions.page+1);
+      if (Number.isInteger(page.w) && Number.isInteger(page.h) && page.w>0 && page.h>0) {
+        item.width = page.w; item.height = page.h;
+      }
+      item.onload = () => { if (current() && image===item) fit(); };
+      item.onerror = () => { if (current() && image===item) fail(); };
+      image = item;
+      imageButton = btn(item,'art',e => setZoom(zoom===1?2:1, e.detail ? e : null));
+      view.replaceChildren(imageButton);
+      item.src = src;
+      setZoom(1);
+    }
+    function bridge(vertical) {
+      const node = el('span','bridge');
+      node.setAttribute('aria-hidden','true');
+      if (vertical) node.classList.add('dcs-vertical');
+      return node;
+    }
+    function drawSlide(slide) {
+      const section = el('article','slide');
+      if (words(slide.kicker)) section.append(el('p','kicker',slide.kicker));
+      section.append(el('h2','slide-title',text(slide.title)),bridge(false));
+      if (Array.isArray(slide.figures) && slide.figures.length) {
+        const figures = el('dl','figures');
+        for (const f of slide.figures) {
+          const value = text(f?.value);
+          const match = /^(\d{1,3}(?:[.,]\d+)?)\s*%$/.exec(value.trim());
+          const percent = match ? Number(match[1].replace(',','.')) : NaN;
+          const line = bridge(false);
+          let visual = line;
+          if (percent>=0 && percent<=100) {
+            line.style.width = percent+'%';
+            visual = el('div','measure',line);
+            visual.setAttribute('aria-hidden','true');
+          }
+          figures.append(el('div','figure',el('dt','',text(f?.label)),el('dd','',value),visual));
+        }
+        section.append(figures);
+      }
+      if (words(slide.body)) section.append(el('p','copy',slide.body));
+      if (Array.isArray(slide.points) && slide.points.length) {
+        const list = el(slide.numbered?'ol':'ul','points');
+        for (const [i,p] of slide.points.entries()) {
+          const number = el('span','step',slide.numbered?String(i+1):'');
+          number.setAttribute('aria-hidden','true');
+          const line = el('span','point',words(p?.lead)?el('strong','',p.lead+' '):null,
+            typeof p === 'string'?p:text(p?.text));
+          list.append(el('li','',number,line,i+1<slide.points.length?bridge(true):null));
+        }
+        section.append(list);
+      }
+      if (words(slide.after)) section.append(el('p','after',slide.after));
+      view.replaceChildren(section);
+    }
+    // Draw the reading route and its connecting guides once. Facts and artwork
+    // are always visible in their final positions. Motion is entirely optional.
+    let paused = false, runs = [];
+    const seen = new Set();
+    function stopMotion() { for (const run of runs) run.cancel(); runs = []; }
+    function pauseLabel() {
+      pause.textContent = paused ? '▶' : 'Ⅱ';
+      pause.title = paused ? 'Resume motion' : 'Pause motion';
+      pause.setAttribute('aria-label',pause.title);
+      pause.setAttribute('aria-pressed',String(paused));
+    }
+    function togglePause() {
+      paused = !paused;
+      for (const run of runs) if (run.playState!=='finished') paused ? run.pause() : run.play();
+      pauseLabel();
+    }
+    function play(again=false) {
+      stopMotion();
+      const key = noteKey();
+      motion.hidden = !count() || !!reduced?.matches || typeof trail.animate !== 'function';
+      pauseLabel();
+      if (motion.hidden || (!again && seen.has(key))) return;
+      seen.add(key);
+      const paths = [trail,...view.querySelectorAll('.dcs-bridge')];
+      paths.forEach((path,index) => {
+        const axis = path.classList.contains('dcs-vertical') ? 'scaleY' : 'scaleX';
+        const run = path.animate([{transform:axis+'(0)'},{transform:axis+'(1)'}],
+          {duration:index ? 480 : 920, delay:index*145, easing:'cubic-bezier(.16,.76,.28,1)',fill:'backwards'});
+        if (paused) run.pause();
+        runs.push(run);
+      });
+    }
+    function draw() {
+      const n = positions[mode], total = count(), label = unit(mode);
+      imageButton = image = null; zoom = 1;
+      view.classList.remove('dcs-enlarged');
+      view.scrollLeft = view.scrollTop = 0;
+      zoomBox.hidden = !pageMode() || !total;
+      prev.parentElement.hidden = !total;
+      prev.disabled = n===0; next.disabled = n>=total-1;
+      prev.setAttribute('aria-label','Previous '+label.toLowerCase());
+      next.setAttribute('aria-label','Next '+label.toLowerCase());
+      full.setAttribute('aria-pressed',String(pageMode()));
+      summary.setAttribute('aria-pressed',String(!pageMode()));
+      if (pageList.dataset.mode!==mode) {
+        pageList.dataset.mode = mode;
+        pageList.setAttribute('aria-label','Go to '+label.toLowerCase());
+        pageList.replaceChildren();
+        for (let i=0;i<total;i++) option(pageList,i,label+' '+(i+1)+' of '+total);
+      }
+      pageList.value = String(n);
+      pageNow.textContent = total ? label+' '+(n+1)+' of '+total : 'Document';
+      view.setAttribute('aria-label',pageNow.textContent);
+      trail.style.width = total ? (100*(n+1)/total)+'%' : '0';
+      if (!total) view.replaceChildren(el('p','intro','Use Download to read the original document.'));
+      else if (pageMode()) drawPage(pages[n]);
+      else drawSlide(slides[n] || {});
+      if (scope.value && scope.value!=='document' && !pending && !delivered) selectNote(noteKey());
+      play();
+    }
+    function go(index) {
+      if (Number.isInteger(index) && index>=0 && index<count() && index!==positions[mode]) {
+        positions[mode]=index; draw();
+      }
+    }
+    function switchMode(nextMode) {
+      if (mode===nextMode || !pages.length || !slides.length) return;
+      mode = nextMode; draw();
+    }
+    function keyboard(e) {
+      if (e.isComposing || e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented) return;
+      if (e.key==='Escape' && responseOpen) { e.preventDefault(); toggleResponse(false); return; }
+      if (e.target?.closest?.('input,textarea,select,[contenteditable=true]') || book.hidden) return;
+      if (e.key==='Escape' && zoom>1) { e.preventDefault(); setZoom(1); return; }
+      if (zoom>1 && ['ArrowLeft','ArrowRight'].includes(e.key)) return;
+      const action = {ArrowLeft:-1,PageUp:-1,ArrowRight:1,PageDown:1,Home:-Infinity,End:Infinity}[e.key];
+      if (typeof action === 'number') {
+        e.preventDefault(); go(Math.max(0,Math.min(count()-1,positions[mode]+action)));
+      }
+    }
+    function swipeEnd(e) {
+      const from=touch, to=e.changedTouches?.[0]; touch=null;
+      if (!from || !to || zoom!==1 || e.touches?.length) return;
+      const dx=to.clientX-from.clientX, dy=to.clientY-from.clientY;
+      if (Math.abs(dx)<45 || Math.abs(dx)<1.6*Math.abs(dy)) return;
+      if (e.cancelable) e.preventDefault();
+      go(positions[mode]+(dx<0?1:-1));
+    }
+    if (hasPanel) { buildResponse(); pane.append(form); }
+    book.append(tools,view,track,navigation);
+    work.append(book,pane);
+    root.replaceChildren(header,work);
+    layout(); draw();
+    on(native?.dialog || document,'keydown',keyboard);
+    on(view,'touchstart',e=>{touch=e.touches.length===1 ? e.touches[0] : null;});
+    on(view,'touchcancel',()=>{touch=null;});
+    on(view,'touchend',swipeEnd);
+    on(window,'resize',layout);
+    on(narrow,'change',layout);
+    on(reduced,'change',() => { paused = false; play(); });
+    if (window.ResizeObserver) {
+      const sizing = new ResizeObserver(fit);
+      sizing.observe(view); cleanups.push(() => sizing.disconnect());
+    }
+    cleanups.push(stopMotion,draftCleanup);
+    return {destroy:dispose};
+  }
+
+  window.M7Docs = { fullView, fullButton, openShare, dropButton, openReader: (doc, ctx) => reader(doc, ctx), taskBox: (doc, ctx, card) => taskBox(doc, ctx, card) };      // [join-up C2] taskBox for the review window
 
   (window.StudioPanelsQueue ||= []).push({
     name: "docs",

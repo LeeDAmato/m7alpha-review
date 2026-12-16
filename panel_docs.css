@@ -336,3 +336,198 @@ body.r4.night .dc-zhint { color: var(--r4-ink2); }
 body.r4.night .dc-doc .dc-ournote { color: var(--r4-ink2); }
 /* index.html darkens these at night for the old light cards (#4a5557 !important); on the dark cards they turn light */
 body.r4.night:not(.embed) .dc-doc .dc-date, body.r4.night:not(.embed) .panelpage .dc-card .dc-date, body.r4.night:not(.embed) .panelpage .dc-meta { color: var(--r4-ink2) !important; }
+
+.dc-safe-links {display:inline-flex;gap:8px;align-items:center;flex-wrap:wrap}
+
+/* Document-only reader */
+.dc-share {
+  --dcs-paper:#faf9f5;--dcs-ink:#111214;--dcs-text:#344447;--dcs-teal:#245c64;
+  --dcs-rule:#d4dcd7;--dcs-pale:#e5efeb;--dcs-mint:#53c0aa;
+  position:fixed;inset:0;display:grid;grid-template-rows:auto minmax(0,1fr);
+  width:100%;height:100%;height:100dvh;overflow:hidden;
+  color-scheme:light;background:var(--dcs-paper);color:var(--dcs-ink);
+  text-align:left;font:400 16px/1.48 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;
+  overflow-wrap:anywhere;-webkit-text-size-adjust:100%;
+}
+.dc-share,.dc-share * {box-sizing:border-box;min-width:0}
+.dc-share [hidden] {display:none!important}
+.dc-share :is(h1,h2,p,dl,dd,fieldset,legend,ol,ul) {margin:0;padding:0;border:0}
+.dc-share :is(button,a,select,input,textarea) {font:inherit;color:inherit;margin:0}
+.dc-share :is(button,.dcs-download,.dcs-position) {
+  cursor:pointer;display:inline-flex;justify-content:center;align-items:center;
+  text-decoration:none;min-height:42px;border:0;border-radius:8px;padding:8px 13px;
+  color:var(--dcs-teal);background:transparent;font-size:14px;font-weight:500;
+  touch-action:manipulation;line-height:1.35
+}
+.dc-share :is(button,select):disabled {cursor:default;opacity:.46}
+.dc-share :is(button,a,input,select,textarea,[tabindex]):focus-visible {outline:3px solid #29777f;outline-offset:2px}
+.dc-share :is(button:not(:disabled),a):hover {background:var(--dcs-pale)}
+.dc-share .dcs-primary {color:#fcfcfb;background:var(--dcs-teal);min-height:44px;padding-inline:18px}
+.dc-share .dcs-primary:not(:disabled):hover {background:#143f46}
+.dc-share .dcs-visually-hidden {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.dc-share .dcs-message {grid-row:1/-1;align-self:center;justify-self:center;max-width:540px;display:grid;justify-items:start;gap:14px;padding:28px}
+.dc-share .dcs-message h1 {font-size:clamp(28px,5vw,40px);font-weight:400;line-height:1.14;letter-spacing:-.03em}
+.dc-share .dcs-header {
+  display:flex;align-items:center;justify-content:space-between;gap:14px;
+  padding:max(14px,env(safe-area-inset-top)) max(24px,env(safe-area-inset-right)) 14px max(24px,env(safe-area-inset-left));
+  border-bottom:1px solid var(--dcs-rule)
+}
+.dc-share .dcs-brand,.dc-share .dcs-kicker {color:var(--dcs-teal);font-size:13px;font-weight:500;line-height:1.3}
+.dc-share .dcs-title {font-size:clamp(18px,1.9vw,24px);font-weight:500;letter-spacing:-.025em;line-height:1.22;
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.dc-share .dcs-files {display:flex;align-items:center;gap:8px;flex-shrink:0}
+.dc-share .dcs-download {border:1px solid #b5c6c2;white-space:nowrap}
+.dc-share .dcs-work {display:grid;grid-template-columns:minmax(0,1fr) clamp(340px,29vw,446px);min-height:0}
+.dc-share .dcs-work.dcs-one {grid-template-columns:minmax(0,1fr)}
+.dc-share .dcs-book {display:grid;grid-template-rows:auto minmax(0,1fr) auto auto;min-height:0}
+.dc-share .dcs-tools,.dc-share .dcs-nav,.dc-share .dcs-pager,.dc-share .dcs-modes,.dc-share .dcs-zoom,.dc-share .dcs-motion {
+  display:flex;align-items:center;justify-content:center;gap:3px
+}
+.dc-share .dcs-tools {padding:6px 12px;gap:14px;flex-wrap:wrap}
+.dc-share .dcs-modes,.dc-share .dcs-zoom,.dc-share .dcs-motion {border-radius:8px}
+.dc-share :is(.dcs-icon,.dcs-arrow) {font-size:21px;font-weight:400;width:42px;padding:0}
+.dc-share .dcs-mode[aria-pressed=true] {background:var(--dcs-pale)}
+.dc-share .dcs-scale {padding:0 6px;min-width:44px;font-variant-numeric:tabular-nums}
+.dc-share .dcs-scale:disabled {opacity:1}
+.dc-share .dcs-viewport {
+  position:relative;display:flex;flex-direction:column;overflow:auto;overscroll-behavior:contain;
+  touch-action:pan-y pinch-zoom;outline-offset:-3px;scrollbar-width:thin;min-height:0;
+  -webkit-overflow-scrolling:touch
+}
+.dc-share .dcs-viewport.dcs-enlarged {touch-action:pan-x pan-y pinch-zoom}
+.dc-share .dcs-viewport>.dcs-intro {max-width:44ch;margin:auto auto 0;padding:26px;text-align:center}
+.dc-share .dcs-viewport>.dcs-back {margin:0 auto auto}
+.dc-share button.dcs-art {display:block;flex:none;width:100%;margin:auto;padding:0;min-height:0;max-width:none;
+  border:0;border-radius:0;background:transparent;cursor:zoom-in;touch-action:inherit;outline-offset:-3px}
+.dc-share .dcs-enlarged .dcs-art {cursor:zoom-out}
+.dc-share .dcs-image {display:block;width:100%;height:auto;max-width:none;object-fit:contain;user-select:none;-webkit-user-drag:none}
+.dc-share .dcs-route,.dc-share .dcs-bridge {display:block;position:relative;height:1px;background:var(--dcs-rule);transform-origin:left top}
+.dc-share .dcs-route {margin:7px 22px 0}
+.dc-share .dcs-route::before,.dc-share .dcs-route::after {position:absolute;content:"";height:1px;width:11px;top:0;left:-5px;background:var(--dcs-teal)}
+.dc-share .dcs-route::after {transform:rotate(90deg)}
+.dc-share .dcs-progress {height:2px;display:block;background:var(--dcs-teal);transform-origin:left top}
+.dc-share .dcs-progress::after {content:"";display:block;width:6px;height:6px;background:var(--dcs-mint);margin-left:auto;position:relative;top:-2px}
+.dc-share .dcs-nav {gap:16px;padding:6px max(12px,env(safe-area-inset-right)) max(8px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left))}
+.dc-share .dcs-position {color:var(--dcs-text);font-variant-numeric:tabular-nums;text-align:center}
+.dc-share .dcs-slide {margin:auto;flex:none;width:min(100%,800px);padding:clamp(22px,5vw,68px);font-size:clamp(17px,1.4vw,21px);line-height:1.52;color:var(--dcs-text)}
+.dc-share .dcs-kicker {margin-bottom:16px}
+.dc-share .dcs-slide-title {font-size:clamp(32px,4.2vw,58px);letter-spacing:-.045em;line-height:1.12;font-weight:300;color:var(--dcs-ink);text-wrap:balance}
+.dc-share .dcs-slide>.dcs-bridge {background:#689b94;margin:24px 0}
+.dc-share .dcs-figures {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:18px;margin-block:16px 26px}
+.dc-share .dcs-figure {display:flex;flex-direction:column;gap:8px}
+.dc-share .dcs-figure dt {font-size:.88em}
+.dc-share .dcs-figure dd {order:-1;font-size:clamp(28px,3vw,42px);line-height:1.14;font-weight:300;color:var(--dcs-teal);letter-spacing:-.04em}
+.dc-share .dcs-figure .dcs-bridge {margin-top:auto}
+.dc-share .dcs-measure {height:6px;border-radius:3px;background:#d6e5e0;margin-top:auto;overflow:hidden}
+.dc-share .dcs-measure .dcs-bridge {height:100%;background:var(--dcs-teal);border-radius:3px}
+.dc-share .dcs-points {list-style:none;margin:23px 0 0}
+.dc-share .dcs-points li {display:flex;gap:14px;position:relative;padding-bottom:18px}
+.dc-share .dcs-step {display:grid;place-items:center;flex:none;align-self:start;border-radius:50%;width:26px;height:26px;
+  color:var(--dcs-teal);font-size:14px;font-weight:500;border:1px solid #689b94}
+.dc-share .dcs-step:empty {background:var(--dcs-teal);width:7px;height:7px;margin:9px 9.5px}
+.dc-share .dcs-vertical {height:auto;width:1px;position:absolute;left:12.5px;top:26px;bottom:0;background:#689b94}
+.dc-share ul .dcs-vertical {top:16px;bottom:-9px}
+.dc-share .dcs-point strong {font-weight:600;color:var(--dcs-ink)}
+.dc-share .dcs-after {color:var(--dcs-teal);padding-top:12px}
+.dc-share :is(.dcs-copy,.dcs-point,.dcs-after,.dcs-intro,.dcs-result dd) {white-space:pre-wrap}
+.dc-share .dcs-feedback {min-height:0;overflow:auto;overscroll-behavior:contain;border-left:1px solid var(--dcs-rule);
+  padding:clamp(18px,2.1vw,30px) max(20px,env(safe-area-inset-right)) max(30px,env(safe-area-inset-bottom)) 22px}
+.dc-share .dcs-feedback>.dcs-intro,.dc-share .dcs-by {margin:0 0 18px;font-size:15px;color:var(--dcs-text)}
+.dc-share .dcs-by {color:var(--dcs-teal)}
+.dc-share .dcs-respond {display:grid;align-content:start;gap:12px}
+.dc-share .dcs-subtitle {font-weight:400;font-size:25px;letter-spacing:-.035em;line-height:1.23}
+.dc-share .dcs-choice-set {display:grid;gap:8px}
+.dc-share .dcs-question {color:var(--dcs-ink);font-weight:500;margin-bottom:10px;line-height:1.4}
+.dc-share .dcs-option {display:flex;align-items:center;gap:10px;padding:11px 12px;min-height:46px;
+  border:1px solid #b7c8c3;border-radius:8px;cursor:pointer;color:var(--dcs-text)}
+.dc-share .dcs-option:has(input:checked) {background:var(--dcs-pale);border-color:var(--dcs-teal);color:var(--dcs-teal)}
+.dc-share .dcs-radio {flex:none;width:18px;height:18px;accent-color:var(--dcs-teal)}
+.dc-share .dcs-choice-set .dcs-clear,.dc-share .dcs-back {justify-self:start;padding:5px 0;text-decoration:underline;text-underline-offset:3px}
+.dc-share .dcs-field {display:grid;gap:5px;font-weight:500;font-size:14px;color:var(--dcs-text)}
+.dc-share :is(.dcs-name,.dcs-scope,textarea) {width:100%;max-width:100%;padding:10px 11px;color:var(--dcs-ink);
+  border:1px solid #b7c8c3;border-radius:7px;background:#fcfcfb;font-size:16px;font-weight:400;
+  line-height:1.4;min-height:44px;resize:vertical}
+.dc-share .dcs-respond :disabled {opacity:.68}
+.dc-share .dcs-notice,.dc-share .dcs-amount {font-size:14px;color:var(--dcs-teal)}
+.dc-share .dcs-notice:empty,.dc-share .dcs-amount:empty {display:none}
+.dc-share .dcs-result {display:grid;gap:5px}
+.dc-share .dcs-result dt {font-size:14px;margin-top:12px;color:var(--dcs-teal);font-weight:500}
+.dc-share .dcs-result dd {color:var(--dcs-text)}
+@media(max-width:899px){
+  .dc-share .dcs-header {gap:10px;padding:max(8px,env(safe-area-inset-top)) 14px 9px}
+  .dc-share .dcs-title {font-size:17px}
+  .dc-share .dcs-files {gap:3px;flex-wrap:wrap;justify-content:end;max-width:110px}
+  .dc-share .dcs-files:has(.dcs-download + .dcs-download) .dcs-download {min-height:36px;border:0;padding:5px;font-size:13px}
+  .dc-share .dcs-tools {justify-content:space-between;gap:4px;padding:4px 8px}
+  .dc-share :is(.dcs-modes,.dcs-zoom,.dcs-motion) {gap:0}
+  .dc-share .dcs-mode {font-size:13px;padding:5px 9px}
+  .dc-share .dcs-icon {width:38px;min-height:42px}
+  .dc-share .dcs-position {padding-inline:3px;max-width:140px;font-size:14px}
+  .dc-share .dcs-nav {gap:6px;justify-content:space-around}
+  .dc-share .dcs-nav .dcs-primary {padding-inline:12px}
+  .dc-share .dcs-feedback {border:0;padding-top:6px;padding-inline:18px}
+  .dc-share .dcs-slide {padding:23px 20px}
+  .dc-share .dcs-feedback .dcs-back {margin-bottom:16px;min-height:44px}
+}
+@media(max-width:370px){
+  .dc-share .dcs-tools {gap:2px;padding-inline:5px}
+  .dc-share .dcs-icon {width:34px}
+  .dc-share .dcs-mode {padding-inline:6px}
+  .dc-share .dcs-scale {min-width:36px;font-size:13px;padding-inline:2px}
+  .dc-share .dcs-nav {padding-inline:6px}
+  .dc-share .dcs-nav .dcs-primary {padding-inline:9px}
+  .dc-share .dcs-pager {gap:0}
+  .dc-share .dcs-position {max-width:112px}
+}
+@media(max-height:500px) and (orientation:landscape){
+  .dc-share .dcs-brand {display:none}
+  .dc-share .dcs-header {padding-block:3px}
+  .dc-share .dcs-title {-webkit-line-clamp:1}
+  .dc-share .dcs-files {max-width:none}
+  .dc-share .dcs-tools,.dc-share .dcs-nav {padding-block:1px}
+}
+@media(prefers-reduced-motion:reduce){
+  .dc-share * {scroll-behavior:auto!important;animation:none!important;transition:none!important}
+}
+
+/* Full-screen native document overlay */
+html:has(dialog.dc-full-dialog[open]) {overflow:hidden}
+dialog.dc-reader.dc-full-dialog {
+  position:fixed;inset:0;margin:0;padding:0;border:0;border-radius:0;
+  box-sizing:border-box;width:100%;height:100%;height:100dvh;
+  max-width:none;max-height:none;overflow:hidden;background:#faf9f5;color:#111214;
+  color-scheme:light;overscroll-behavior:contain
+}
+dialog.dc-reader.dc-full-dialog:not([open]) {display:none!important}
+dialog.dc-full-dialog::backdrop {background:#faf9f5}
+dialog.dc-full-dialog .dc-share {position:absolute;inset:0;width:100%;height:100%}
+dialog.dc-full-dialog .dcs-heading {flex:1}
+dialog.dc-full-dialog .dc-full-wait {
+  display:flex;align-items:center;gap:14px;padding:max(14px,env(safe-area-inset-top)) 16px;
+  color:#183e45;font:400 16px/1.48 Inter,system-ui,sans-serif
+}
+dialog.dc-full-dialog button.dcs-exit {
+  flex:0 0 44px;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;
+  border:none;border-radius:50%;height:44px;width:44px;padding:0;color:#194950;
+  background:#e2eeeb;font:400 27px/1 system-ui,sans-serif
+}
+dialog.dc-full-dialog button.dcs-exit:hover {background:#c9e2dd}
+dialog.dc-full-dialog button.dcs-exit:focus-visible,button.dc-full-trigger:focus-visible {outline:3px solid #329097;outline-offset:2px}
+dialog.dc-full-dialog .dcs-draft-info {font-size:14px;line-height:1.42;color:var(--dcs-text)}
+button.dc-full-trigger {display:inline-flex;align-items:center;justify-content:center;gap:8px;white-space:nowrap;justify-self:start}
+button.dc-full-trigger .dc-expand-mark {
+  display:block;position:relative;width:16px;height:16px;flex:none;color:inherit;
+  border:2px solid currentColor;border-radius:2px;box-sizing:border-box;
+  clip-path:polygon(0 0,40% 0,40% 20%,60% 20%,60% 0,100% 0,100% 40%,80% 40%,80% 60%,100% 60%,100% 100%,60% 100%,60% 80%,40% 80%,40% 100%,0 100%,0 60%,20% 60%,20% 40%,0 40%)
+}
+.dc-reader .dc-rtools .dc-full-trigger {flex:none}
+@media (max-width:760px) {
+  .dc-rtools .dc-full-trigger .dc-lbl {display:none}
+  .dc-reader .dc-rtools .dc-full-trigger {width:40px;height:40px;padding:0;border-radius:50%}
+}
+@media (max-width:420px) {
+  .dc-reader .dc-rbar {padding-inline:8px;gap:6px}
+  .dc-reader .dc-rtools {gap:4px}
+  dialog.dc-full-dialog .dcs-header {padding-inline:9px;gap:8px}
+}
+
