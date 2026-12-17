@@ -1,0 +1,29 @@
+/* [PART R4-link, part 68, 17 Dec 2026] the Share button on an open card and its panel (see r4_link.js) */
+body.r4 .r4lk { display: inline-flex; align-items: center; gap: 7px; height: 34px; padding: 0 13px 0 11px; border-radius: 99px; font: 600 13px/1 Inter, system-ui, sans-serif; cursor: pointer; flex: none;
+  background: var(--c-card, #FAF9F6); color: var(--c-ink, #111214); border: 1px solid var(--c-line, rgba(17,18,20,.16)); }
+body.r4 .r4lk:hover { border-color: #8CC63F; }
+body.r4 .r4lk:focus-visible, .r4lk-panel button:focus-visible, .r4lk-panel input:focus-visible { outline: 2px solid #8CC63F; outline-offset: 2px; }
+body.r4 .r4lk svg { flex: none; }
+body.r4 .r4lk-n { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 99px; background: #8CC63F; color: #111214; font-size: 11px; line-height: 18px; text-align: center; }
+body.r4 .r4lk.r4lk-top { margin: 0; align-self: center; }
+body.r4 .r4c-art > .r4lk { display: flex; width: max-content; margin: 10px auto 0; }
+body.r4.r4pin-on .r4lk { display: none; }
+.r4lk-panel { position: fixed; z-index: 2147483000; max-height: min(70vh, 560px); overflow: auto; padding: 16px; border-radius: 14px; background: #FAF9F6; color: #111214;
+  border: 1px solid rgba(17,18,20,.16); box-shadow: 0 12px 40px rgba(0,0,0,.22); font: 400 14px/1.45 Inter, system-ui, sans-serif; }
+.r4lk-h { margin: 0 0 6px; font-size: 15px; font-weight: 600; }
+.r4lk-h4 { margin: 14px 0 6px; padding-top: 12px; border-top: 1px solid rgba(17,18,20,.12); font-size: 13px; font-weight: 600; }
+.r4lk-p { margin: 0 0 12px; color: #3a3f45; }
+.r4lk-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.r4lk-btn { min-height: 38px; padding: 0 14px; border-radius: 99px; border: 1px solid rgba(17,18,20,.24); background: transparent; color: #111214; font: 600 13px/1 Inter, system-ui, sans-serif; cursor: pointer; }
+.r4lk-btn.r4lk-main { background: #111214; border-color: #111214; color: #FAF9F6; }
+.r4lk-btn:disabled, .r4lk-mini:disabled { opacity: .55; cursor: default; }
+.r4lk-status { min-height: 1.4em; margin: 8px 0 0; font-weight: 500; }
+.r4lk-status.bad { color: #A3261A; }
+.r4lk-url { width: 100%; margin-top: 6px; padding: 8px 10px; border-radius: 8px; border: 1px solid rgba(17,18,20,.24); background: #fff; color: #111214; font: 400 12px/1.3 ui-monospace, Menlo, Consolas, monospace; }
+.r4lk-list { list-style: none; margin: 0; padding: 0; }
+.r4lk-list li { padding: 9px 11px; margin: 0 0 6px; border-radius: 10px; background: #EFEEE8; }
+.r4lk-list li.hidden { opacity: .6; }
+.r4lk-who { margin: 0 0 2px; font-size: 13px; }
+.r4lk-who span { color: #5A6066; font-size: 12px; }
+.r4lk-said { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.r4lk-mini { margin-top: 6px; padding: 4px 10px; border-radius: 99px; border: 1px solid rgba(17,18,20,.24); background: transparent; color: #111214; font: 500 12px/1 Inter, system-ui, sans-serif; cursor: pointer; }
