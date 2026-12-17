@@ -6,7 +6,7 @@
 <meta name="robots" content="noindex,nofollow,noarchive,nosnippet">
 <meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#faf9f5">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-uzvhDNZdzykxFvLa0ujVHbCx9aWDWb3LRIRGnpi27AI='; style-src 'unsafe-inline'; connect-src https://johtcnbucfrolcmejmzm.supabase.co; img-src https://johtcnbucfrolcmejmzm.supabase.co data:; font-src data:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-hfkOMtLoo9J8kMU1RZ+3EEHcJ9xkd/vpyPA/GwiXG+s='; style-src 'unsafe-inline'; connect-src https://johtcnbucfrolcmejmzm.supabase.co; img-src https://johtcnbucfrolcmejmzm.supabase.co data:; font-src data:; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>Shared document · M7Alpha</title>
 <link rel="icon" href="data:,">
 <style>
@@ -270,6 +270,51 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 <noscript><p>Enable JavaScript to read this document and leave a comment.</p></noscript>
 <script>(function(){
 "use strict";
+
+  // The canonical phone image and its siblings keep one page number, URL and comment thread.
+  // Change only src on the current element so resize never redraws the reader or resets zoom.
+  const pageLayouts = new WeakMap();
+  const pageLayout = () => window.innerWidth >= 1100 ? 'wide' : window.innerWidth >= 680 ? 'tablet' : 'phone';
+  let lastLayout;
+  function refreshPageLayouts() {
+    const next = pageLayout();
+    if (lastLayout === next) return;
+    lastLayout = next;
+    for (const img of document.querySelectorAll('img[data-m7-page-layout]')) pageLayouts.get(img)?.();
+  }
+  function bindPageRaster(img, path, phone, resolve) {
+    if (typeof path !== 'string' || !/^docs\/(?:[A-Za-z0-9_-]+\/)+\d{3,}\.phone\.webp$/.test(path)) {
+      img.src = phone;
+      return;
+    }
+    if (!lastLayout) {
+      lastLayout = pageLayout();
+      window.addEventListener('resize', refreshPageLayouts);
+      window.addEventListener('pageshow', refreshPageLayouts);
+    }
+    const fail = img.onerror;
+    let selected, active;
+    const update = () => {
+      const kind = pageLayout();
+      if (kind === selected) return;
+      selected = kind;
+      let url = phone;
+      if (kind !== 'phone') {
+        // Resolve the sibling with the same media policy as the original.
+        try { url = resolve(path.replace(/\.phone\.webp$/, '.' + kind + '.webp')) || phone; }
+        catch { url = phone; }
+      }
+      if (active !== url) img.src = active = url;
+    };
+    img.onerror = event => {
+      if (!img.isConnected || !img.complete || img.naturalWidth) return;
+      if (active === phone) return fail?.call(img, event);
+      img.src = active = phone;
+    };
+    img.dataset.m7PageLayout = '';
+    pageLayouts.set(img, update);
+    update();
+  }
 
   // A deliberately separate surface. This entry point receives no client code,
   // editor context, broad document list, personal identity or task permissions.
@@ -655,7 +700,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       image = item;
       imageButton = btn(item,'art',e => setZoom(zoom===1?2:1, e.detail ? e : null));
       view.replaceChildren(imageButton);
-      item.src = src;
+      bindPageRaster(item, path, src, media);
       setZoom(1);
     }
     function bridge(vertical) {

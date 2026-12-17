@@ -8,6 +8,57 @@
   "use strict";
   if (window.M7Docs) return;
 
+  // The canonical phone image and its siblings keep one page number, URL and comment thread.
+  // Change only src on the current element so resize never redraws the reader or resets zoom.
+  const pageLayouts = new WeakMap();
+  const pageLayout = () => window.innerWidth >= 1100 ? 'wide' : window.innerWidth >= 680 ? 'tablet' : 'phone';
+  let lastLayout;
+  function refreshPageLayouts() {
+    const next = pageLayout();
+    if (lastLayout === next) return;
+    lastLayout = next;
+    for (const img of document.querySelectorAll('img[data-m7-page-layout]')) pageLayouts.get(img)?.();
+  }
+  function bindPageRaster(img, path, phone, resolve) {
+    if (typeof path !== 'string' || !/^docs\/(?:[A-Za-z0-9_-]+\/)+\d{3,}\.phone\.webp$/.test(path)) {
+      img.src = phone;
+      return;
+    }
+    if (!lastLayout) {
+      lastLayout = pageLayout();
+      window.addEventListener('resize', refreshPageLayouts);
+      window.addEventListener('pageshow', refreshPageLayouts);
+    }
+    const fail = img.onerror;
+    let selected, active;
+    const update = () => {
+      const kind = pageLayout();
+      if (kind === selected) return;
+      selected = kind;
+      let url = phone;
+      if (kind !== 'phone') {
+        // Resolve the sibling with the same media policy as the original.
+        try { url = resolve(path.replace(/\.phone\.webp$/, '.' + kind + '.webp')) || phone; }
+        catch { url = phone; }
+      }
+      if (active !== url) img.src = active = url;
+    };
+    img.onerror = event => {
+      if (!img.isConnected || !img.complete || img.naturalWidth) return;
+      if (active === phone) return fail?.call(img, event);
+      img.src = active = phone;
+    };
+    img.dataset.m7PageLayout = '';
+    pageLayouts.set(img, update);
+    update();
+  }
+
+  function panelPageImage(ctx, page, attributes) {
+    const img = ctx.h('img', attributes);
+    bindPageRaster(img, page.path, ctx.mediaUrl(page.path), path => ctx.mediaUrl(path));
+    return img;
+  }
+
   const KIND = { proposal: "Proposal", plan: "Plan", guide: "Guide", report: "Report", document: "Document" };
   const LOCKED = "Open your personal link to see this. Lost it? Ask M7Alpha.";
   const ICON = {
@@ -92,7 +143,7 @@
     const counter = h("span", { class: "dc-count", "aria-live": "polite" }, pages.length > 1 ? `Page 1 of ${pages.length}` : "");
     const body = h("div", { class: "dc-rbody", tabindex: "0" });
     const sheet = h("div", { class: "dc-sheet" });
-    pages.forEach((p, i) => sheet.append(h("img", { class: "dc-page", src: ctx.mediaUrl(p.path), alt: `Page ${i + 1} of ${pages.length}`, width: p.w, height: p.h,
+    pages.forEach((p, i) => sheet.append(panelPageImage(ctx, p, { class: "dc-page", alt: `Page ${i + 1} of ${pages.length}`, width: p.w, height: p.h,
       loading: i < 2 ? "eager" : "lazy", decoding: "async", "data-n": i + 1 })));
     if (!pages.length) sheet.append(h("p", { class: "dc-locked", text: "This document has no pages to show. Use Download to open it." }));
     body.append(sheet);
@@ -659,7 +710,7 @@
       const d = wtDraft(doc.id), P = PG.length, prev = st.sent || mineLast();
       st.all = true;            // one comment for the whole document here (page comments would arrive labelled as slides)
       const what = (n) => P < 2 ? "" : n === 1 ? "the overview" : "more detail";
-      const pageImg = (p, i) => h("img", { class: "dc-cpage wtc-page", src: ctx.mediaUrl(p.path), alt: `Page ${i + 1} of ${P}` + (what(i + 1) ? `, ${what(i + 1)}` : ""),
+      const pageImg = (p, i) => panelPageImage(ctx, p, { class: "dc-cpage wtc-page", alt: `Page ${i + 1} of ${P}` + (what(i + 1) ? `, ${what(i + 1)}` : ""),
         width: p.w, height: p.h, "data-page": String(i + 1), hidden: i + 1 !== st.p, loading: i + 1 === st.p || i + 1 === st.p + 1 ? "eager" : "lazy", decoding: "async" });
       const imgs = PG.map(pageImg);
       const prevB = h("button", { type: "button", class: "wt-arrow wt-prev wtc-arrow", "aria-label": "Previous page", title: "Previous page", disabled: st.p <= 1, onclick: () => setPage(st.p - 1) }, "‹");
@@ -901,7 +952,7 @@
     if (pg.length && matchMedia("(min-width: 901px)").matches && !(ctx.phone && ctx.phone())) return renderPlainPages(card, doc, el, ctx, pg, open);
     el.replaceChildren(h("div", { class: "dc-card dc-card-full" },
       h("div", { class: "dc-cpages", role: "group", "aria-label": "Pages of " + card.title },
-        ...(pg.length ? pg.map((p, i) => h("img", { class: "dc-cpage", src: ctx.mediaUrl(p.path), alt: `Page ${i + 1} of ${pg.length}`, width: p.w, height: p.h,
+        ...(pg.length ? pg.map((p, i) => panelPageImage(ctx, p, { class: "dc-cpage", alt: `Page ${i + 1} of ${pg.length}`, width: p.w, height: p.h,
               loading: i < 2 ? "eager" : "lazy", decoding: "async", onclick: open }))
           : [h("button", { class: "dc-cthumb", type: "button", "aria-label": "Open " + card.title, onclick: open },
               doc.thumb ? h("img", { src: ctx.mediaUrl(doc.thumb), alt: "" }) : icon(ctx, "doc"))])),
@@ -929,7 +980,7 @@
     const st = PV.get(doc.id) || { p: 1 }; PV.set(doc.id, st);
     st.p = Math.min(Math.max(1, st.p || 1), P);
     el.classList.add("dc-cardhost");
-    const imgs = PG.map((p, i) => h("img", { class: "dc-cpage wtc-page", src: ctx.mediaUrl(p.path), alt: `Page ${i + 1} of ${P}`, width: p.w, height: p.h,
+    const imgs = PG.map((p, i) => panelPageImage(ctx, p, { class: "dc-cpage wtc-page", alt: `Page ${i + 1} of ${P}`, width: p.w, height: p.h,
       "data-page": String(i + 1), hidden: i + 1 !== st.p, loading: i + 1 === st.p || i + 1 === st.p + 1 ? "eager" : "lazy", decoding: "async" }));
     const prevB = h("button", { type: "button", class: "wt-arrow wt-prev wtc-arrow", "aria-label": "Previous page", title: "Previous page", disabled: st.p <= 1, onclick: () => setPage(st.p - 1) }, "‹");
     const nextB = h("button", { type: "button", class: "wt-arrow wt-next wtc-arrow", "aria-label": "Next page", title: "Next page", disabled: st.p >= P, onclick: () => setPage(st.p + 1) }, "›");
@@ -1636,7 +1687,7 @@
       image = item;
       imageButton = btn(item,'art',e => setZoom(zoom===1?2:1, e.detail ? e : null));
       view.replaceChildren(imageButton);
-      item.src = src;
+      bindPageRaster(item, path, src, media);
       setZoom(1);
     }
     function bridge(vertical) {
