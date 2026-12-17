@@ -1649,8 +1649,10 @@
       const page = pages[positions.page];
       const ratio = image.naturalWidth && image.naturalHeight ? image.naturalWidth/image.naturalHeight :
         page.w > 0 && page.h > 0 ? page.w/page.h : 0;
-      const size = !compact() && ratio && view.clientHeight ? Math.min(view.clientWidth,Math.floor(view.clientHeight * ratio)) : view.clientWidth;
-      imageButton.style.width = Math.max(1,Math.floor(size*zoom))+'px';
+      // On a landscape tablet, preserve the available reading width beside comments.
+      const tabletWidth = pageLayouts.has(image) && pageLayout()==='tablet';
+      const size = !compact() && !tabletWidth && ratio && view.clientHeight ? Math.min(view.clientWidth,Math.floor(view.clientHeight * ratio)) : view.clientWidth;
+      imageButton.style.width = tabletWidth && zoom===1 ? '100%' : Math.max(1,Math.floor(size*zoom))+'px';
     }
     function setZoom(value, point) {
       if (!pageMode() || !imageButton) return;
